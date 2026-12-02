@@ -18,6 +18,12 @@ class CorePageTests(TestCase):
         self.assertEqual(self.client.get(reverse("healthz")).status_code, 200)
         self.assertEqual(self.client.get(reverse("home")).status_code, 301)
 
+    @override_settings(ALLOWED_HOSTS=["bbms.example.com"])
+    def test_health_check_answers_the_platform_calling_by_ip_address(self):
+        # App Platform's health check sends the container's internal address as the host.
+        self.assertEqual(self.client.get("/healthz", HTTP_HOST="10.244.0.7:8080").status_code, 200)
+        self.assertEqual(self.client.get("/", HTTP_HOST="10.244.0.7:8080").status_code, 400)
+
     def test_home_page_for_visitors(self):
         response = self.client.get(reverse("home"))
         self.assertContains(response, "Log in")
