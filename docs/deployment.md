@@ -547,7 +547,7 @@ emails only in the log. Every demo member logs in with the shared `DEMO_PASSWORD
 |---|---|
 | Database | cluster `bbms-nonprod` (PostgreSQL 17, smallest size, `lon1`), database and user `staging`, which owns the database. The shadow site's database will go in the same cluster; production gets its own. |
 | Files | Spaces bucket `bbms-staging` (private), with the key `bbms-staging-app`, which can reach only that bucket |
-| App | `bbms-staging`, web at the smallest size, address `*.ondigitalocean.app` |
+| App | `bbms-staging`, web at the smallest size, at https://bbms-staging-apbzw.ondigitalocean.app |
 
 **Secrets** live in `~/.config/bbms-do/staging.env` on the machine that deploys (mode 600, never in the repo):
 `SECRET_KEY`, `ID_DOCUMENT_KEYS`, `DEMO_PASSWORD`, `SPACES_KEY`, `SPACES_SECRET`. Keep a copy in the password manager.
@@ -562,6 +562,10 @@ doctl apps create-deployment <app-id>            # or: just redeploy the latest 
 To make a database owned by its user (needed on PostgreSQL 15 and later, where a normal user can't create tables in
 someone else's database): `doctl databases db create`, `doctl databases user create`, then, as `doadmin`,
 `ALTER DATABASE <db> OWNER TO <user>`.
+
+**Database firewall:** the cluster accepts only the app (`doctl databases firewalls append <cluster> --rule
+app:<app-id>`). To work on it from a machine (creating a database, say), add that machine's IP for the job and remove
+it after (`--rule ip_addr:<ip>`, then `doctl databases firewalls remove`).
 
 **Known limit:** the fakes keep their state in files, and on App Platform each job runs in its own container and the
 files are wiped by each deploy, so the billing jobs don't see Direct Debits set up through the website. The next step
