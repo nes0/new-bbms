@@ -150,9 +150,9 @@ Points to know:
 - **One web instance is enough to start.** BBMS keeps no state in memory, so you can add more later.
 - **Health check:** `/healthz` answers 200 only if the app can reach the database. It's also the address for the
   uptime monitor (§6.6).
-- **Health check and HTTPS redirect:** `SECURE_SSL_REDIRECT=True` (§5) redirects plain HTTP to HTTPS, but
-  `/healthz` is exempt (`SECURE_REDIRECT_EXEMPT` in `bbms/settings.py`), because DigitalOcean's health check calls it
-  over plain HTTP inside its own network.
+- **Health check:** DigitalOcean's health check calls `/healthz` by the container's internal IP address, over plain
+  HTTP. Django would refuse that host (`ALLOWED_HOSTS`) and redirect to HTTPS (`SECURE_SSL_REDIRECT`, §5), so
+  `/healthz` is answered by the first middleware (`apps/core/middleware.py`), before either check.
 - **Deploys:** the spec says "deploys on push to `main` after the tests pass". `.github/workflows/ci.yml` runs lint,
   `check --deploy`, the migration check and the tests, but does not deploy. ⚠️ Verify that App Platform can wait for
   those checks (a "wait for CI" option on auto-deploy) so a failing build is never deployed. 🚧 Until confirmed,
@@ -655,7 +655,7 @@ Everything marked 🚧 above, in one place, so the work can be planned:
 
 1. Error tracking, heartbeats for the jobs other than billing, uptime monitor (§6.6)
 2. Production's app spec (copy `.do/staging.yaml`), and a way to deploy only after CI passes (§3.3)
-3. ~~The health check and HTTPS redirect check~~: done, `/healthz` is exempt (§3.3)
+3. ~~The health check and HTTPS redirect check~~: done, `/healthz` is answered before both (§3.3)
 4. The hourly proposals tally (§7), equipment photo and receipt storage (§3.2), the bank statement import (§5.4)
 5. Staging with sandbox keys instead of the fakes, and the shadow site (§9)
 6. How the import reaches the legacy database (§8), and the legacy photo bucket's name
