@@ -278,6 +278,8 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 # set it themselves.
 CLIENT_IP_HEADER = env("CLIENT_IP_HEADER", default="")
 SECURE_SSL_REDIRECT = env("SECURE_SSL_REDIRECT")
+# The platform's health check calls /healthz inside its own network over plain HTTP; a redirect would fail it.
+SECURE_REDIRECT_EXEMPT = [r"^healthz$"]
 SESSION_COOKIE_SECURE = not DEBUG
 # Cookies belong to a host name, not a port: two sites tried on the same host (say localhost through SSH tunnels) log
 # each other out if their cookies share a name. A demo or test site sets its own names.

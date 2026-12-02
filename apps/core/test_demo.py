@@ -1,5 +1,6 @@
 """The demo site switch (DEMO_SITE) and its seed command."""
 
+import io
 import json
 import tempfile
 from pathlib import Path
@@ -66,3 +67,20 @@ class SeedDemoTests(TestCase):
         self.assertGreater(credit_pence(ada), -500)
         with self.assertRaisesMessage(CommandError, "already has members"):
             call_command("seed_demo", password="pw")
+        # --if-empty (a deploy step that runs every time) leaves a seeded database alone.
+        out = io.StringIO()
+        call_command("seed_demo", password="pw", if_empty=True, stdout=out)
+        self.assertIn("not seeding", out.getvalue())
+        self.assertTrue(Member.objects.get(email="ada.lovelace@example.com").check_password("Shared-pw-1"))
+
+    @override_settings(DEMO_SITE=True)
+    def test_no_keys_keeps_device_keys_out_of_the_output(self):
+        keys_file = Path(tempfile.mkdtemp()) / "keys.json"
+        out = io.StringIO()
+        call_command("seed_demo", password="pw", if_empty=True, no_keys=True, keys_file=str(keys_file), stdout=out)
+        self.assertIn("Seeded", out.getvalue())
+        self.assertIn("(key not shown)", out.getvalue())
+        keys = json.loads(keys_file.read_text())["keys"]
+        self.assertTrue(keys)
+        for key in keys.values():
+            self.assertNotIn(key, out.getvalue())

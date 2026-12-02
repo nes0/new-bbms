@@ -100,8 +100,10 @@ elsewhere. (The import can fetch them again from the old bucket while it still e
 You can click through the web console, or keep the settings in a file (`.do/app.yaml`) and upload it with `doctl`,
 DigitalOcean's command line tool. A file is better because it is reviewed like code.
 
-🚧 **Not built yet:** there is no `.do/app.yaml` in the repo. The sketch below shows what it should contain.
-⚠️ **Verify** every field name against DigitalOcean's current *App Spec reference* before using it.
+**Built for staging (2026-12-02):** [`.do/staging.yaml`](../.do/staging.yaml) is a working, validated spec (web
+service, pre-deploy migrate, all the scheduled jobs in London time, the managed database), applied with
+`tools/do/apply_spec.py` (§9). Production's spec will be a copy with production's values. The sketch below is the
+outline; the staging file is the reference.
 
 ```yaml
 name: bbms
@@ -148,11 +150,9 @@ Points to know:
 - **One web instance is enough to start.** BBMS keeps no state in memory, so you can add more later.
 - **Health check:** `/healthz` answers 200 only if the app can reach the database. It's also the address for the
   uptime monitor (§6.6).
-- ⚠️ **Verify the health check with HTTPS redirect on.** `SECURE_SSL_REDIRECT=True` (§5) makes Django redirect plain
-  HTTP to HTTPS. If DigitalOcean's health check arrives over plain HTTP without the `X-Forwarded-Proto` header, it may
-  be redirected and fail. 🚧 If so, the fix is a one-line exemption for `healthz` in `bbms/settings.py`
-  (`SECURE_REDIRECT_EXEMPT`); it isn't there yet. DigitalOcean's own front end already redirects HTTP to HTTPS, so
-  the setting could also be left off.
+- **Health check and HTTPS redirect:** `SECURE_SSL_REDIRECT=True` (§5) redirects plain HTTP to HTTPS, but
+  `/healthz` is exempt (`SECURE_REDIRECT_EXEMPT` in `bbms/settings.py`), because DigitalOcean's health check calls it
+  over plain HTTP inside its own network.
 - **Deploys:** the spec says "deploys on push to `main` after the tests pass". `.github/workflows/ci.yml` runs lint,
   `check --deploy`, the migration check and the tests, but does not deploy. ⚠️ Verify that App Platform can wait for
   those checks (a "wait for CI" option on auto-deploy) so a failing build is never deployed. 🚧 Until confirmed,
@@ -536,10 +536,39 @@ differs" list must be explained (spec 08 §8.2, §8.4).
 
 ---
 
-## 9. A staging copy (🚧 not set up yet)
+## 9. A staging copy
 
-Spec 08 §8.3 calls for a second app with its own database, using **sandbox/test** keys, a test mailbox and anonymised
-data, so volunteers can try everything with fake money. Create it the same way as §3, with:
+**Set up 2026-12-02** as the app `bbms-staging` (spec: [`.do/staging.yaml`](../.do/staging.yaml)). For now it is a
+copy of the demo site on App Platform: `DEMO_SITE=True`, made-up members from `seed_demo` (run by the pre-deploy step
+the first time only, `--if-empty --no-keys`), the fakes instead of GoCardless, Stripe, PayPal, Discord and Moodle, and
+emails only in the log. Every demo member logs in with the shared `DEMO_PASSWORD`.
+
+| Piece | Name |
+|---|---|
+| Database | cluster `bbms-nonprod` (PostgreSQL 17, smallest size, `lon1`), database and user `staging`, which owns the database. The shadow site's database will go in the same cluster; production gets its own. |
+| Files | Spaces bucket `bbms-staging` (private), with the key `bbms-staging-app`, which can reach only that bucket |
+| App | `bbms-staging`, web at the smallest size, address `*.ondigitalocean.app` |
+
+**Secrets** live in `~/.config/bbms-do/staging.env` on the machine that deploys (mode 600, never in the repo):
+`SECRET_KEY`, `ID_DOCUMENT_KEYS`, `DEMO_PASSWORD`, `SPACES_KEY`, `SPACES_SECRET`. Keep a copy in the password manager.
+
+**Deploying:** App Platform builds from `main` on GitHub. After pushing, run
+
+```bash
+tools/do/apply_spec.py .do/staging.yaml          # update the app from the spec (fills in the secrets), then deploy
+doctl apps create-deployment <app-id>            # or: just redeploy the latest main without changing the spec
+```
+
+To make a database owned by its user (needed on PostgreSQL 15 and later, where a normal user can't create tables in
+someone else's database): `doctl databases db create`, `doctl databases user create`, then, as `doadmin`,
+`ALTER DATABASE <db> OWNER TO <user>`.
+
+**Known limit:** the fakes keep their state in files, and on App Platform each job runs in its own container and the
+files are wiped by each deploy, so the billing jobs don't see Direct Debits set up through the website. The next step
+for staging is the spec's own plan below: real sandbox and test accounts.
+
+The plan for staging (spec 08 §8.3) is a second app with its own database, using **sandbox/test** keys, a test
+mailbox and anonymised data, so volunteers can try everything with fake money:
 
 | Setting | Staging value |
 |---|---|
@@ -625,10 +654,10 @@ Fill this in. It's the first thing needed if something breaks.
 Everything marked 🚧 above, in one place, so the work can be planned:
 
 1. Error tracking, heartbeats for the jobs other than billing, uptime monitor (§6.6)
-2. `.do/app.yaml` for the app and jobs, and a way to deploy only after CI passes (§3.3)
-3. The health check and HTTPS redirect check, with an exemption for `/healthz` if needed (§3.3)
+2. Production's app spec (copy `.do/staging.yaml`), and a way to deploy only after CI passes (§3.3)
+3. ~~The health check and HTTPS redirect check~~: done, `/healthz` is exempt (§3.3)
 4. The hourly proposals tally (§7), equipment photo and receipt storage (§3.2), the bank statement import (§5.4)
-5. A staging app and the shadow site (§9)
+5. Staging with sandbox keys instead of the fakes, and the shadow site (§9)
 6. How the import reaches the legacy database (§8), and the legacy photo bucket's name
 7. CI's `check --deploy --fail-level WARNING` step (`.github/workflows/ci.yml`) fails while GoCardless, Stripe, PayPal,
    Discord, Spaces and the billing heartbeats are unset, because each deploy check warns. Give CI throwaway values, or silence those checks
