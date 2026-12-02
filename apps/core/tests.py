@@ -1,5 +1,5 @@
 from django.contrib.staticfiles import finders
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from apps.core import markup
@@ -11,6 +11,12 @@ class CorePageTests(TestCase):
         response = self.client.get(reverse("healthz"))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"status": "ok"})
+
+    @override_settings(SECURE_SSL_REDIRECT=True)
+    def test_health_check_is_not_redirected_to_https(self):
+        # The platform's health check comes over plain HTTP; every other page is redirected.
+        self.assertEqual(self.client.get(reverse("healthz")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("home")).status_code, 301)
 
     def test_home_page_for_visitors(self):
         response = self.client.get(reverse("home"))

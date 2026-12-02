@@ -7,7 +7,7 @@ three months of visits, machine use, payments and expenses; an open proposal; an
 Nobody here is a real member: every address is @example.com. Prints the devices' API keys once (only their hashes are
 kept), and writes them to --keys-file if given, for the instructions.
 
-    DEMO_SITE=True DEMO_PASSWORD='…' python manage.py seed_demo [--keys-file keys.json]
+    DEMO_SITE=True DEMO_PASSWORD='…' python manage.py seed_demo [--keys-file keys.json] [--if-empty] [--no-keys]
 """
 
 import json
@@ -396,6 +396,16 @@ class Command(BaseCommand):
             help="The password every demo member logs in with (default: the DEMO_PASSWORD environment variable).",
         )
         parser.add_argument("--keys-file", help="Also write the devices' API keys to this JSON file.")
+        parser.add_argument(
+            "--if-empty",
+            action="store_true",
+            help="Do nothing if the database already has members (for a deploy step that runs every time).",
+        )
+        parser.add_argument(
+            "--no-keys",
+            action="store_true",
+            help="Don't print the devices' API keys (when the output goes to a log others can read).",
+        )
 
     def handle(self, *args, **options):
         if not fakes.allowed():
@@ -403,6 +413,9 @@ class Command(BaseCommand):
         if not options["password"]:
             raise CommandError("Give the members' password with --password or DEMO_PASSWORD.")
         if Member.objects.exists():
+            if options["if_empty"]:
+                self.stdout.write("The database already has members: not seeding.")
+                return
             raise CommandError("The database already has members: seed_demo only fills an empty one.")
         self.rng = random.Random(2026)
         self.today = timezone.localdate()
@@ -416,7 +429,7 @@ class Command(BaseCommand):
             self.today_at_the_space(members, machines)
             self.extras(members, machines)
             keys = self.devices(machines)
-        self.report(members, machines, keys, options.get("keys_file"))
+        self.report(members, machines, keys, options.get("keys_file"), print_keys=not options["no_keys"])
 
     # -- people and roles -----------------------------------------------------------------------------------------
 
@@ -753,7 +766,7 @@ class Command(BaseCommand):
 
     # -- what to tell people ----------------------------------------------------------------------------------------
 
-    def report(self, members, machines, keys, keys_file):
+    def report(self, members, machines, keys, keys_file, print_keys=True):
         rows = []
         for n, (given, family, _status, roles, _key_holder, *_rest) in enumerate(MEMBERS):
             member = members[given + " " + family]
@@ -780,5 +793,5 @@ class Command(BaseCommand):
         for row in rows:
             self.stdout.write(f"  {row['card']}  {row['name']:<22} {row['email']:<32} {row['status']}")
         for device_id, key in keys.items():
-            self.stdout.write(f"  {device_id:<16} {key}")
+            self.stdout.write(f"  {device_id:<16} {key if print_keys else '(key not shown)'}")
         self.stdout.write(self.style.SUCCESS(f"Seeded {len(rows)} members and {len(machines)} machines."))
