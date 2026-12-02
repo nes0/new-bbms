@@ -4,7 +4,7 @@
 # PayPal, Discord, Moodle and the devices). Emails are only written to the log. Nothing here reaches a real member,
 # payment or door.
 #
-# Secrets are never in this file: each `<secret:NAME>` is filled in from a private env file by tools/do/apply_spec.py,
+# Secrets are never in this file: each `<secret:…>` placeholder is filled in from a private env file by tools/do/apply_spec.py,
 # which creates or updates the app. See docs/deployment.md §9.
 name: bbms-staging
 region: lon
