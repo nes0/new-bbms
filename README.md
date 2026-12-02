@@ -116,11 +116,11 @@
 | apps/vouching/models.py                                         |       39 |        3 |        0 |        0 |     92% |35, 57, 68 |
 | apps/vouching/vouching.py                                       |      115 |        1 |       34 |        1 |     99% |       101 |
 | bbms/asgi.py                                                    |        4 |        4 |        0 |        0 |      0% |     10-16 |
-| bbms/settings.py                                                |       91 |        3 |        6 |        3 |     94% |41, 149, 208 |
+| bbms/settings.py                                                |       90 |        3 |        6 |        3 |     94% |41, 150, 209 |
 | bbms/wsgi.py                                                    |        4 |        4 |        0 |        0 |      0% |     10-16 |
-| **TOTAL**                                                       | **15314** |  **792** | **3444** |  **415** | **93%** |           |
+| **TOTAL**                                                       | **15320** |  **792** | **3446** |  **415** | **93%** |           |
 
-142 files skipped due to complete coverage.
+143 files skipped due to complete coverage.
 
 
 ## Setup coverage badge
