@@ -588,8 +588,8 @@ mailbox and anonymised data, so volunteers can try everything with fake money:
 
 **Built 2026-12-03** (spec 08 §8.3, layer 3): the app `bbms-shadow` at https://bbms-shadow-7rfok.ondigitalocean.app
 (spec: [`.do/shadow.yaml`](../.do/shadow.yaml); database and user `shadow` in the `bbms-nonprod` cluster),
-with a nightly copy of the **live** legacy data. 🚧 Not built yet: the mirror of the devices' traffic (layer 4) and
-the daily comparison report.
+with a nightly copy of the **live** legacy data, and a copy of the devices' requests (layer 4, below). 🚧 Not built
+yet: the daily comparison report.
 
 **It holds real members' data, so:**
 
@@ -647,6 +647,43 @@ chmod 600 my.cnf cert.pem upload.env
 # 4. Every night at 06:30 UTC, after legacy's nightly jobs (01:00 to 06:00 UTC).
 echo '30 6 * * * root /etc/bbms-shadow/dump_legacy.sh >> /var/log/bbms-shadow-dump.log 2>&1' > /etc/cron.d/bbms-shadow
 ```
+
+**Mirroring the devices' requests** (layer 4). nginx on the live server sends a copy of every `/acs/...` request
+(with its body) to the shadow site and throws the shadow's answer away; the live site still answers every device.
+The snippet is [`tools/shadow/nginx-shadow-mirror.conf`](../tools/shadow/nginx-shadow-mirror.conf), installed into
+Forge's per-site include folder, so Forge's own site file isn't edited. As root on the live server:
+
+```bash
+curl -fsSLo /tmp/mirror.conf https://raw.githubusercontent.com/nes0/new-bbms/main/tools/shadow/nginx-shadow-mirror.conf
+less /tmp/mirror.conf                                        # read it first
+RESOLVER=$(awk '/^nameserver/ {print $2; exit}' /etc/resolv.conf)
+sed -e "s#__SHADOW_URL__#https://bbms-shadow-7rfok.ondigitalocean.app#" -e "s#__RESOLVER__#$RESOLVER#" \
+    -e "s#__PHP_FPM_SOCKET__#/var/run/php/php7.1-fpm.sock#" /tmp/mirror.conf \
+    > /etc/nginx/forge-conf/bbms.buildbrighton.com/server/bbms-shadow-mirror.conf
+nginx -t && systemctl reload nginx                           # only reloads if the config is valid
+rm /tmp/mirror.conf
+```
+
+To stop mirroring: `rm /etc/nginx/forge-conf/bbms.buildbrighton.com/server/bbms-shadow-mirror.conf && nginx -t &&
+systemctl reload nginx`.
+
+Tested on the clone (2026-12-03), with the copy sent to the demo site's server on the same machine:
+
+- The front-door compatibility suite (the real door firmware) passes with the mirror on, as without it, and every
+  device request arrived at the copy's target with its body.
+- The door's own requests (`wget`, a new connection each time) took about 60 ms whether the target was up,
+  unreachable, or accepting connections but never answering. Every step of the copy times out after 1 second.
+- The one cost: on a connection kept open for a second request, nginx makes the second request wait until the first
+  one's copy has finished, up to that 1 second. The door opens a new connection for each request; a device that
+  reuses connections could see up to 1 second's delay while the shadow site is down.
+- `/acs/` requests go straight to PHP-FPM in the snippet, as the site's PHP location does, not through `try_files`:
+  with `try_files`, the request was handed to `/index.php` before the copy was made, and nothing was mirrored.
+
+**Before the mirror is useful, check the devices' keys.** The new system works out which device is calling from its
+key, and refuses a request whose key belongs to another device (spec 05). Legacy accepts any valid key on any
+request. On the live data the main door and the laser have no key of their own (the import gave them new ones), so
+they must be sending another node's key; the shadow (and, after the device switch, the live new system) would refuse
+them. Find out which node's key each device sends, then give each device its own key.
 
 **To stop it:** delete `/etc/cron.d/bbms-shadow` (and `/etc/bbms-shadow`, and the MySQL user:
 `DROP USER 'shadow_dump'@'localhost'`), then delete the keys `bbms-shadow-upload` and `bbms-shadow-app`
