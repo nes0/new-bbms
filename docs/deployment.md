@@ -472,8 +472,8 @@ Notes:
   After a missed run, run the missed one by hand from a shell, with `--dry-run` first.
 - 🚧 **Not built yet:** the hourly proposals tally (spec 03 §3.6, `calculate-proposal-votes`) arrives with proposals.
   Placeholder: `<calculate_proposal_votes>`.
-- 🚧 **Not built yet:** the nightly copy for the shadow site and its comparison report (spec 08 §8.3). Don't add them
-  yet.
+- The shadow site's nightly copy runs on the shadow app, not here (§9.1). 🚧 **Not built yet:** the daily comparison
+  report (spec 08 §8.3).
 - **Turn off the old system's nightly jobs at cutover**, so nobody is billed twice (spec 08 §8.3, phase 4).
 
 ---
@@ -584,8 +584,72 @@ mailbox and anonymised data, so volunteers can try everything with fake money:
 | `ID_DOCUMENT_KEYS` | A **different** key from production |
 | Data | Anonymised, **never** including `IdDocument` rows (spec 08 §8.3) |
 
-The **shadow site** (a nightly copy of live data, run in dry-run mode, with read-only payment keys) is a further layer
-(spec 08 §8.3, layers 3 and 4). 🚧 Not built yet; add its own section here when it is.
+### 9.1 The shadow site
+
+**Built 2026-12-03** (spec 08 §8.3, layer 3): the app `bbms-shadow` (spec: [`.do/shadow.yaml`](../.do/shadow.yaml)),
+with a nightly copy of the **live** legacy data. 🚧 Not built yet: the mirror of the devices' traffic (layer 4) and
+the daily comparison report.
+
+**It holds real members' data, so:**
+
+- `SHADOW_SITE=True` makes it reach nobody. Every email is dropped, and GoCardless, Stripe, PayPal, Discord, Moodle,
+  the "Log in with BBMS" provider and the heartbeats are switched off **in `bbms/settings.py`, whatever the
+  environment says**. The billing jobs always run as dry runs. It refuses to start with `DEBUG` or `DEMO_SITE`.
+- Only admins (members who may use the admin site) can see its pages; everyone else is sent to log in or refused.
+  Open to all: logging in, and the paths the live server will mirror to it (`/acs/`, `/api/devices/`,
+  `/gocardless/webhook`), whose answers nobody sees. Every page has a yellow "Shadow site" banner.
+- No proofs of identity (legacy has none) and no photos are copied.
+
+**How the copy travels:**
+
+1. 06:30 UTC, on the live server: `tools/shadow/dump_legacy.sh` dumps the database (`mysqldump --xml
+   --single-transaction`, which doesn't lock the live site), leaving out the tables the import never reads (password
+   reset tokens among them). It compresses the dump and encrypts it to the shadow site's **certificate**, then uploads
+   it to the private bucket `bbms-shadow-dumps` with `tools/shadow/upload_to_spaces.py` (Python 3.5, standard
+   library only). Nothing is kept on the live server.
+2. 08:00 London, on the shadow app: `manage.py refresh_shadow` downloads the newest dump, decrypts it with its
+   **private key**, and replaces every row with an import of it (`import_legacy --dump`), in one transaction: if the
+   import fails, yesterday's copy stays. A dump more than 30 hours old is reported.
+3. That night the shadow's billing jobs work out, as dry runs, what the new system would charge; the next morning's
+   copy shows what legacy actually charged.
+
+The bucket deletes dumps after 7 days. Its two keys: `bbms-shadow-upload` (the live server; it can read and write,
+as Spaces has no write-only key, but it can't decrypt) and `bbms-shadow-app` (the shadow site; read only).
+
+**Secrets**, on the machine that deploys (mode 600, never in the repo; keep copies in the password manager):
+
+| File | What | Goes to |
+|---|---|---|
+| `~/.config/bbms-do/shadow.env` | `SECRET_KEY`, the bucket's read key, the certificate and **private key** | the shadow app (`tools/do/apply_spec.py .do/shadow.yaml`) |
+| `~/.config/bbms-do/bbms3-upload.env` | the bucket's upload key | the live server's `/etc/bbms-shadow/upload.env` |
+| `~/.config/bbms-do/shadow-dump-cert.pem` | the certificate (public) | the live server's `/etc/bbms-shadow/cert.pem` |
+
+**Setting up the live server** (once; as root on the live server). Every file is root-only:
+
+```bash
+# 1. A MySQL user that can only read the BBMS database, from this server only. Choose a long random password.
+mysql -e "CREATE USER 'shadow_dump'@'localhost' IDENTIFIED BY '<password>'; GRANT SELECT ON bbms.* TO 'shadow_dump'@'localhost';"
+
+# 2. The folder, the scripts (read them first) and the settings.
+install -d -m 700 /etc/bbms-shadow && cd /etc/bbms-shadow
+curl -fsSLO https://raw.githubusercontent.com/nes0/new-bbms/main/tools/shadow/dump_legacy.sh
+curl -fsSLO https://raw.githubusercontent.com/nes0/new-bbms/main/tools/shadow/upload_to_spaces.py
+chmod 700 dump_legacy.sh upload_to_spaces.py
+printf '[client]\nuser=shadow_dump\npassword=<password>\n' > my.cnf
+nano cert.pem      # paste the certificate (shadow-dump-cert.pem)
+nano upload.env    # paste the four lines of bbms3-upload.env
+chmod 600 my.cnf cert.pem upload.env
+
+# 3. Try it once by hand, then check the shadow site (refresh_shadow, or wait for 08:00).
+/etc/bbms-shadow/dump_legacy.sh
+
+# 4. Every night at 06:30 UTC, after legacy's nightly jobs (01:00 to 06:00 UTC).
+echo '30 6 * * * root /etc/bbms-shadow/dump_legacy.sh >> /var/log/bbms-shadow-dump.log 2>&1' > /etc/cron.d/bbms-shadow
+```
+
+**To stop it:** delete `/etc/cron.d/bbms-shadow` (and `/etc/bbms-shadow`, and the MySQL user:
+`DROP USER 'shadow_dump'@'localhost'`), then delete the keys `bbms-shadow-upload` and `bbms-shadow-app`
+(`doctl spaces keys delete`). The shadow app can be destroyed with `doctl apps delete <app-id>`.
 
 ---
 
@@ -661,7 +725,7 @@ Everything marked 🚧 above, in one place, so the work can be planned:
 2. Production's app spec (copy `.do/staging.yaml`), and a way to deploy only after CI passes (§3.3)
 3. ~~The health check and HTTPS redirect check~~: done, `/healthz` is answered before both (§3.3)
 4. The hourly proposals tally (§7), equipment photo and receipt storage (§3.2), the bank statement import (§5.4)
-5. Staging with sandbox keys instead of the fakes, and the shadow site (§9)
+5. Staging with sandbox keys instead of the fakes; the shadow site's device mirror and comparison report (§9.1)
 6. How the import reaches the legacy database (§8), and the legacy photo bucket's name
 7. CI's `check --deploy --fail-level WARNING` step (`.github/workflows/ci.yml`) fails while GoCardless, Stripe, PayPal,
    Discord, Spaces and the billing heartbeats are unset, because each deploy check warns. Give CI throwaway values, or silence those checks

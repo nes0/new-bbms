@@ -19,6 +19,7 @@ def site(request):
         "THEME": themes.current(request),
         "SITE_NAME": config.space_name,
         "DEMO_SITE": settings.DEMO_SITE,
+        "SHADOW_SITE": settings.SHADOW_SITE,
         "IS_MEMBER": member,
         "SHOW_DIRECTORY": member or bool(user and user.is_authenticated and config.public_member_directory),
     }

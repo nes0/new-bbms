@@ -17,6 +17,10 @@ extend-exclude = ["BBMSDoorEntry", "*/migrations/*"]
 # pycodestyle, pyflakes, import order, bugbear, pyupgrade, Django-specific checks
 select = ["E", "W", "F", "I", "B", "UP", "DJ"]
 
+[tool.ruff.lint.per-file-ignores]
+# Runs on the live legacy server, whose Python is 3.5: no f-strings or newer syntax.
+"tools/shadow/upload_to_spaces.py" = ["UP"]
+
 [tool.coverage.run]
 # CI: coverage run manage.py test, then coverage report. Paths are kept relative so the CI badge action can read them.
 source = ["apps", "bbms"]

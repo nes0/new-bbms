@@ -13,6 +13,7 @@
 </head>
 <body class="{% block body_class %}{% endblock %}" data-theme="{{ THEME }}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
   {% if DEMO_SITE %}<p class="demo-banner" role="note"><strong>Demo site.</strong> Everyone here is made up, payments are pretend and no emails are sent. Try anything.</p>{% endif %}
+  {% if SHADOW_SITE %}<p class="demo-banner" role="note"><strong>Shadow site.</strong> A copy of the live data from last night, for checking the new system. Nothing here reaches members: no emails, payments or doors.</p>{% endif %}
   {% if user.is_authenticated %}
     <div class="portal">
       <aside class="portal-sidebar" id="portal-sidebar" aria-label="Main navigation">
