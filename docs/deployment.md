@@ -586,7 +586,8 @@ mailbox and anonymised data, so volunteers can try everything with fake money:
 
 ### 9.1 The shadow site
 
-**Built 2026-12-03** (spec 08 §8.3, layer 3): the app `bbms-shadow` (spec: [`.do/shadow.yaml`](../.do/shadow.yaml)),
+**Built 2026-12-03** (spec 08 §8.3, layer 3): the app `bbms-shadow` at https://bbms-shadow-7rfok.ondigitalocean.app
+(spec: [`.do/shadow.yaml`](../.do/shadow.yaml); database and user `shadow` in the `bbms-nonprod` cluster),
 with a nightly copy of the **live** legacy data. 🚧 Not built yet: the mirror of the devices' traffic (layer 4) and
 the daily comparison report.
 
