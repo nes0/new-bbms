@@ -136,6 +136,24 @@
     </dl>
   </section>
 
+  {% if induction_course %}
+  <section class="account-panel" id="induction-course">
+    <h2>Online general induction course</h2>
+    <p>{% with grace=induction_course.grace %}{% if grace and grace.left %}Please complete it: your fob will open the door
+      on {{ grace.left }} more day{{ grace.left|pluralize }} before you need it.{% elif grace %}Your fob won't open the door
+      until you've completed it.{% else %}You need it as well as your in-person induction before your fob opens the
+      door.{% endif %}{% endwith %}</p>
+    {% if induction_course.link %}<p><a href="{{ induction_course.link }}">Take the course on Moodle</a> (log in there with
+      "Log in with BBMS").</p>{% endif %}
+    {% if induction_course.can_check %}
+    <form method="post" action="{% url 'moodle:check-now' induction_course.id %}">
+      {% csrf_token %}<input type="hidden" name="next" value="{% url 'members:account' %}#induction-course">
+      <button type="submit">I've finished the course, check now</button>
+    </form>
+    {% endif %}
+  </section>
+  {% endif %}
+
   <section class="account-panel">
     <h2>Access</h2>
     <dl class="details">
@@ -144,6 +162,7 @@
         {% elif door_reason == "not_member" %}None at the moment
         {% elif door_reason == "email_not_confirmed" %}Keyholder, but your fob won't open the door until your email address is confirmed: use the link above
         {% elif door_reason == "no_induction" %}Keyholder, but your fob won't open the door until your general induction is confirmed: <a href="{% url 'members:induction' %}">general induction</a>
+        {% elif door_reason == "induction_course_needed" %}Keyholder, but your fob won't open the door until you've completed the online general induction course (below)
         {% elif door_reason == "no_photo" %}Keyholder, but your fob won't open the door until we have an approved photo of you: <a href="{% url 'profiles:edit' %}">upload one</a>
         {% else %}Tap your fob when you arrive to record your visit; a keyholder lets you in{% endif %}</dd>
       <dt>Fobs</dt>

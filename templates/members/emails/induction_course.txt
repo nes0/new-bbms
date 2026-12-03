@@ -1,0 +1,16 @@
+{% autoescape off %}{{ site_name }}: please complete the online general induction course
+Hello {{ member.given_name }},
+
+There's now an online general induction course, and members who became key holders before it existed are asked to
+complete it.
+
+Your fob keeps working as usual for now: it will open the door on {{ left }} more day{{ left|pluralize }}. After that it
+will need the course to be done.
+{% if course_link %}
+The course (log in there with "Log in with BBMS"):
+{{ course_link }}
+{% endif %}
+When you've finished, we'll notice within a quarter of an hour, or you can press "I've finished the course, check now"
+on your account page:
+{{ site_url }}/account/
+{% endautoescape %}

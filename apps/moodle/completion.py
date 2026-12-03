@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from django.utils import timezone
 
 from apps.equipment.models import Equipment, Induction, TrainingCompletion
+from apps.members import induction_course
+from apps.members.models import Member
 from apps.notifications.notify import notify
 
 from . import client as moodle
@@ -69,13 +71,13 @@ def check(member, course_id, now=None) -> str:
         TrainingCompletion.objects.create(
             member=member, moodle_course_id=course_id, completed_at=finished, last_checked_at=now
         )
-    machines = ", ".join(Equipment.objects.filter(moodle_course_id=course_id).values_list("name", flat=True))
-    notify(
-        member,
-        f"You've finished the online course for {machines}. A trainer can now sign you off.",
-        kind="course_completed",
-        key=f"moodle-course-{course_id}-{int(finished.timestamp())}",
-    )
+    if course_id == induction_course.course_id():
+        induction_course.completed(member, finished)  # an assumed induction becomes a real one (05 §5.9)
+        message = "You've finished the online general induction course. Thank you!"
+    else:
+        machines = ", ".join(Equipment.objects.filter(moodle_course_id=course_id).values_list("name", flat=True))
+        message = f"You've finished the online course for {machines}. A trainer can now sign you off."
+    notify(member, message, kind="course_completed", key=f"moodle-course-{course_id}-{int(finished.timestamp())}")
     return COMPLETED
 
 
@@ -88,8 +90,20 @@ class Summary:
 
 def waiting_for_sign_off():
     """(member, course id) for everyone who has paid for training on a machine with a course, hasn't been signed off,
-    and has no stored completion."""
+    and has no stored completion; and everyone who needs the general induction course (05 §5.9)."""
     seen = set()
+    general = induction_course.course_id()
+    if general:
+        # Assumed inductions once told (members who are around), and members inducted since the course was set.
+        since = induction_course.SiteSettings.load().general_induction_course_since
+        members = Member.objects.filter(banned=False).exclude(status=Member.Status.LEFT)
+        needing = members.filter(induction_assumed=True, induction_course_told_at__isnull=False)
+        if since:
+            needing = needing | members.filter(induction_assumed=False, inducted_at__date__gte=since)
+        for member in needing.distinct():
+            if (member.pk, general) not in seen and not has_completed(member, general):
+                seen.add((member.pk, general))
+                yield member, general
     for equipment in Equipment.objects.filter(moodle_course_id__isnull=False, archived=False):
         waiting = Induction.objects.filter(
             category=equipment.induction_key, paid=True, trained_at__isnull=True

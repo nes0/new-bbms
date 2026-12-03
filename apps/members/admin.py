@@ -288,6 +288,8 @@ class MemberAdmin(UserAdmin):
                     "induction_completed",
                     "inducted_by",
                     "inducted_at",
+                    "induction_assumed",
+                    "induction_extra_entries",
                     "rules_agreed_at",
                     "profile_private",
                 )

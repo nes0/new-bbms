@@ -203,8 +203,8 @@ class Report:
 
 
 class Importer:
-    """`mark_inducted`: treat every imported member who has been a member (not still setting up) as having had their
-    general induction confirmed, as the trustees may decide for cutover (05 §5.2). `photos`: a photos.PhotoSource
+    """`mark_inducted`: give every imported key holder whose general induction legacy didn't confirm an assumed one,
+    so they keep 24-hour access (decided 2026-12-03, 05 §5.9). `photos`: a photos.PhotoSource
     to copy members' photos from; without it, photos aren't copied.
     """
 
@@ -550,12 +550,13 @@ class Importer:
             )
 
     def mark_members_inducted(self):
-        """--mark-inducted: everyone who has been a member counts as inducted, confirmed at the import."""
+        """--mark-inducted: key holders whose induction legacy didn't confirm get an assumed one, confirmed at the
+        import (05 §5.9). Once the general induction course exists they must complete it within a grace period."""
         members = Member.objects.filter(
-            legacy_id__isnull=False, inducted_by__isnull=True, inducted_at__isnull=True
-        ).exclude(status=Member.Status.SETTING_UP)
+            legacy_id__isnull=False, key_holder=True, inducted_by__isnull=True, inducted_at__isnull=True
+        )
         ids = list(members.values_list("pk", flat=True))
-        Member.objects.filter(pk__in=ids).update(induction_completed=True, inducted_at=self.now)
+        Member.objects.filter(pk__in=ids).update(induction_completed=True, inducted_at=self.now, induction_assumed=True)
         MemberChange.objects.bulk_create(
             [
                 MemberChange(
@@ -568,7 +569,7 @@ class Importer:
             ],
             batch_size=BATCH,
         )
-        self.report.note(f"--mark-inducted: {len(ids)} member(s) given a confirmed general induction")
+        self.report.note(f"--mark-inducted: {len(ids)} key holder(s) given an assumed general induction (05 §5.9)")
 
     def import_addresses(self):
         """Members' addresses (02 §2.3): the latest approved one, and a later change still waiting for approval."""

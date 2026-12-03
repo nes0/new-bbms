@@ -10,7 +10,11 @@ from django.urls import reverse
 from .models import SettingChange, SiteSettings
 
 PENCE_FIELDS = [f.name for f in SiteSettings._meta.concrete_fields if f.name.endswith("_pence")]
-OTHER_FIELDS = [f.name for f in SiteSettings._meta.concrete_fields if not f.primary_key and f.name not in PENCE_FIELDS]
+OTHER_FIELDS = [
+    f.name
+    for f in SiteSettings._meta.concrete_fields
+    if not f.primary_key and f.editable and f.name not in PENCE_FIELDS
+]
 
 
 def _pounds_name(pence_name):

@@ -63,5 +63,13 @@ class Command(BaseCommand):
                         cursor.execute("SET CONSTRAINTS ALL DEFERRED")
                 call_command("flush", interactive=False, verbosity=0)
                 photos = {"photos_from": settings.SHADOW_PHOTOS_FROM} if settings.SHADOW_PHOTOS_FROM else {}
-                call_command("import_legacy", dump=file.name, stdout=self.stdout, stderr=self.stderr, **photos)
+                # As at cutover (decided 2026-12-03): legacy key holders keep access with an assumed induction.
+                call_command(
+                    "import_legacy",
+                    dump=file.name,
+                    mark_inducted=True,
+                    stdout=self.stdout,
+                    stderr=self.stderr,
+                    **photos,
+                )
         self.stdout.write(self.style.SUCCESS(f"Shadow site refreshed ({time.monotonic() - started:.0f} s)."))
