@@ -217,6 +217,23 @@ Emailed to the build team each morning, after the live billing (01:30) and membe
 Every difference is either fixed or explained. Cutover happens after a run of days (suggested: two full billing
 cycles, about 8 weeks) with no unexplained differences.
 
+**Built 2026-12-03** (`apps/shadow/compare.py`), made by the 08:00 refresh, when the shadow's own records of the past
+day and the fresh copy of the live data are both at hand. Admins read it on the shadow site at `/shadow/reports/`, kept
+day by day, and it's emailed to the build team (`SHADOW_REPORT_TO`): the only email the shadow site sends, through its
+own SMTP login, with the counts and first differences and a link to the full report. Members are shown by legacy id. Sections:
+- **Door and machine decisions:** every tap in legacy's log (front door and machines), matched to the shadow's answer
+  to the mirrored copy of the same request (same device and fob, within 90 seconds). Listed: different answers, taps
+  with no copy at the shadow, and copies not in legacy's log. Unknown fobs are left out (legacy doesn't log them).
+- **Subscription payments:** what the shadow's dry-run billing would have taken from each member, against legacy's.
+  The shadow's billing jobs note their effects before the dry run is rolled back (`apps/shadow/capture.py`).
+- **Members:** changes to status, paid-until date and payment method the shadow predicted, against legacy's.
+- **Credit:** each member's balance from the ledger against legacy's cached balance.
+- **GoCardless events:** not compared yet (the webhooks aren't sent to the shadow).
+
+Expected noise to explain rather than fix: the shadow's copy is from the morning before, so changes made in legacy
+during the day show as legacy only; legacy's jobs run on UTC and the shadow's on London time; the shadow makes charges
+a week ahead, so for its first week it has predicted none of legacy's.
+
 ### Phases
 1. **Build and test** (layers 1 and 2).
 2. **Shadow running** (layers 3 and 4) until the daily report is clean.

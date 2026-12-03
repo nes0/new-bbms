@@ -321,6 +321,15 @@ SHADOW_DUMP_PRIVATE_KEY = env("SHADOW_DUMP_PRIVATE_KEY", default="").replace("\\
 # Where the refresh copies photos and receipts from: legacy's public S3 folder, as `import_legacy --photos-from` takes
 # it (https://s3-eu-west-1.amazonaws.com/<bucket>/production). Empty: no photos are copied.
 SHADOW_PHOTOS_FROM = env("SHADOW_PHOTOS_FROM", default="")
+# The daily comparison report (apps/shadow/report_email.py): the one email the shadow site sends, to these addresses
+# only, through its own SMTP login (not EMAIL_HOST, which the shadow site never uses). Empty: not sent.
+SHADOW_REPORT_TO = env.list("SHADOW_REPORT_TO", default=[])
+SHADOW_REPORT_FROM = env("SHADOW_REPORT_FROM", default="")
+SHADOW_REPORT_EMAIL_HOST = env("SHADOW_REPORT_EMAIL_HOST", default="")
+SHADOW_REPORT_EMAIL_PORT = env.int("SHADOW_REPORT_EMAIL_PORT", default=587)
+SHADOW_REPORT_EMAIL_USER = env("SHADOW_REPORT_EMAIL_USER", default="")
+SHADOW_REPORT_EMAIL_PASSWORD = env("SHADOW_REPORT_EMAIL_PASSWORD", default="")  # a secret
+SHADOW_REPORT_EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 
 # The shadow site sends nothing anywhere (see SHADOW_SITE above). Blanked here, last, so no environment variable can
 # turn a service back on; a blank setting means "not configured" everywhere, and the fakes are off (no DEBUG/DEMO_SITE).

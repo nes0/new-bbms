@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block page_name %}Comparison report{% endblock %}
+{% block title %}Comparison {{ report.made_at|date:"j M Y" }} · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<header class="page-heading"><p class="eyebrow">Shadow site · <a href="{% url 'shadow:reports' %}">all reports</a></p>
+  <h1>Comparison of {{ report.made_at|date:"D j M Y" }}</h1>
+  <p>{{ report.differences }} difference{{ report.differences|pluralize }}, from {% if report.covers_from %}{{ report.covers_from|date:"j M H:i" }}{% else %}the start{% endif %} to {{ report.covers_to|date:"j M H:i" }} (the live site's copy: {{ report.dump }}).
+    Members are shown by their legacy id.</p>
+</header>
+{% for section in sections %}
+<section class="card">
+  <h2>{{ section.title }}</h2>
+  <p>{{ section.matched }} matched, <strong>{{ section.differences }} differ{{ section.differences|pluralize:"s," }}</strong>.</p>
+  {% for note in section.notes %}<p class="hint">{{ note }}</p>{% endfor %}
+  {% if section.table %}
+  <div class="scroll"><table class="table">
+    <thead><tr>{% for column in section.columns %}<th>{{ column|capfirst }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in section.table %}<tr>{% for value in row %}<td>{{ value|default_if_none:"—" }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+  {% if section.differences > section.table|length %}<p class="hint">The first {{ section.table|length }} are shown.</p>{% endif %}
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

@@ -57,9 +57,16 @@ class JobCommand(BaseCommand):
         scheduled = not options["date"] and not options["dry_run"]
         if scheduled:
             heartbeat.ping(self.job, "start")
+        capture = effects = None
         try:
             with dry_run(options["dry_run"]) as fake:
+                if settings.SHADOW_SITE:  # note what it would do, for the comparison with legacy (08 §8.3)
+                    from apps.shadow.capture import Capture
+
+                    capture = Capture()
                 results = self.run(today)
+                if capture is not None:
+                    effects = capture.collect()  # before the dry run's changes are rolled back
         except Exception as error:
             if scheduled:
                 heartbeat.ping(self.job, "fail", f"{type(error).__name__}; see the job's log")
@@ -68,6 +75,12 @@ class JobCommand(BaseCommand):
         summary = ", ".join(f"{key} {value}" for key, value in results.items()) or "nothing to do"
         line = f"{prefix}{self.help.split('.')[0]} for {today}: {summary}"
         self.stdout.write(line)
+        if effects is not None:
+            from apps.shadow.models import ShadowJobRun
+
+            ShadowJobRun.objects.create(
+                job=self.job, run_for=today, ran_at=timezone.now(), summary=line[:500], effects=effects
+            )
         if scheduled:
             heartbeat.ping(self.job, message=line)
         if fake is not None and fake.calls:

@@ -589,7 +589,12 @@ mailbox and anonymised data, so volunteers can try everything with fake money:
 **Built 2026-12-03** (spec 08 §8.3, layer 3): the app `bbms-shadow` at https://bbms-shadow-7rfok.ondigitalocean.app
 (spec: [`.do/shadow.yaml`](../.do/shadow.yaml); database and user `shadow` in the `bbms-nonprod` cluster),
 with a nightly copy of the **live** legacy data, and a copy of the devices' requests (layer 4, below). 🚧 Not built
-yet: the daily comparison report.
+yet: comparing GoCardless events. The **daily comparison report** is made at each refresh; admins read it at
+`/shadow/reports/` on the shadow site (spec 08 §8.3). It's also **emailed** to the addresses in `SHADOW_REPORT_TO`,
+the only email the shadow site sends, through its own SMTP login: `SHADOW_REPORT_FROM`, `SHADOW_REPORT_EMAIL_HOST`
+(legacy uses Mailgun: `smtp.mailgun.org`, or `smtp.eu.mailgun.org` for an EU account), `SHADOW_REPORT_EMAIL_PORT`
+(587), `SHADOW_REPORT_EMAIL_USER` and `SHADOW_REPORT_EMAIL_PASSWORD`. Use a Mailgun SMTP credential of its own, so it
+can be revoked without touching anything else. Until they're set, nothing is emailed.
 
 **It holds real members' data, so:**
 

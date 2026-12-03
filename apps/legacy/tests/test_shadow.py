@@ -119,6 +119,34 @@ class RefreshShadowTests(TestCase):
         self.refresh(write(encrypted(legacy_dump())))
         self.assertEqual(list(MirroredRequest.objects.values_list("path", flat=True)), ["/acs/activity"])  # 90 days
 
+    def test_each_refresh_makes_a_comparison_report_and_keeps_the_shadows_notes(self):
+        from apps.shadow.models import ComparisonReport, ShadowJobRun
+
+        ShadowJobRun.objects.create(
+            job="bill_members", run_for=datetime.now(UTC).date(), ran_at=datetime.now(UTC), effects={}
+        )
+        output = self.refresh(write(encrypted(legacy_dump())))
+        self.assertIn("Comparison with the live site: 0 difference(s).", output)
+        first = ComparisonReport.objects.get()
+        self.assertEqual(len(first.sections), 5)
+        self.assertEqual(ShadowJobRun.objects.count(), 1)
+        self.refresh(write(encrypted(legacy_dump())))
+        latest = ComparisonReport.objects.order_by("-made_at").first()
+        self.assertEqual(ComparisonReport.objects.count(), 2)
+        self.assertEqual(latest.covers_from, first.covers_to)  # each report starts where the last one ended
+
+    @override_settings(
+        SHADOW_REPORT_TO=["build-team@example.com"],
+        SHADOW_REPORT_EMAIL_HOST="smtp.example.com",
+        SHADOW_REPORT_EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    )
+    def test_the_report_is_emailed_after_the_refresh(self):
+        from django.core import mail
+
+        output = self.refresh(write(encrypted(legacy_dump())))
+        self.assertIn("Comparison report emailed.", output)
+        self.assertEqual([m.to for m in mail.outbox], [["build-team@example.com"]])
+
     def test_a_failed_import_keeps_yesterdays_copy(self):
         with self.assertRaises(KeyError):
             self.refresh(write(encrypted(legacy_dump(leave_out=["users"]))))

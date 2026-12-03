@@ -1,0 +1,11 @@
+{% autoescape off %}The shadow site's comparison with the live site, made {{ report.made_at|date:"D j M Y, H:i" }}: {{ report.differences }} difference{{ report.differences|pluralize }}.
+It covers {% if report.covers_from %}{{ report.covers_from|date:"j M H:i" }}{% else %}the start{% endif %} to {{ report.covers_to|date:"j M H:i" }}. Members are shown by their legacy id.
+
+The full report (admins only):
+{{ site_url }}/shadow/reports/{{ report.pk }}/
+{% for section in sections %}
+== {{ section.title }}: {{ section.matched }} matched, {{ section.differences }} differ{{ section.differences|pluralize:"s," }}
+{% for note in section.notes %}   {{ note }}
+{% endfor %}{% for line in section.lines %} - {{ line }}
+{% endfor %}{% if section.differences > section.lines|length %} ... and {{ section.differences|add:0 }} in all (see the full report)
+{% endif %}{% endfor %}{% endautoescape %}
