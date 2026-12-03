@@ -563,6 +563,12 @@ shadow copy of 3 December). The trustees' decision:
   both** the online course **and** the in-person induction confirmed by `comms`. Their general induction counts as
   confirmed only when both are done.
 
+**Built (2026-12-03):** `apps/members/induction_course.py`. The door counts entries from `AccessEvent` entries since the
+course was set (`general_induction_course_since`, recorded when the setting is filled in); the messages are sent by
+`check_moodle_completions` (every 15 minutes), never at the door, so a tap is never held up by email. The member's
+account page has an "Online general induction course" panel; their admin page shows "induction assumed" and the extra
+entries (both in the audit log). The shadow site's nightly refresh imports with `--mark-inducted`.
+
 ## 5.10 Attendance, and deciding on trust and a key
 
 Added 2026-11-07. A **visit** is a calendar day (Europe/London) on which a member's fob was used: tapping in at the
