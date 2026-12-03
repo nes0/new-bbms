@@ -316,6 +316,9 @@ SHADOW_DUMPS_KEY = env("SHADOW_DUMPS_KEY", default="")
 SHADOW_DUMPS_SECRET = env("SHADOW_DUMPS_SECRET", default="")
 SHADOW_DUMP_CERT = env("SHADOW_DUMP_CERT", default="").replace("\\n", "\n")
 SHADOW_DUMP_PRIVATE_KEY = env("SHADOW_DUMP_PRIVATE_KEY", default="").replace("\\n", "\n")
+# Where the refresh copies photos and receipts from: legacy's public S3 folder, as `import_legacy --photos-from` takes
+# it (https://s3-eu-west-1.amazonaws.com/<bucket>/production). Empty: no photos are copied.
+SHADOW_PHOTOS_FROM = env("SHADOW_PHOTOS_FROM", default="")
 
 # The shadow site sends nothing anywhere (see SHADOW_SITE above). Blanked here, last, so no environment variable can
 # turn a service back on; a blank setting means "not configured" everywhere, and the fakes are off (no DEBUG/DEMO_SITE).

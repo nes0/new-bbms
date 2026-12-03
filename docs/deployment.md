@@ -522,8 +522,8 @@ so it can be shared. Then run it again without `--dry-run`. Options for cutover:
 - `--mark-inducted`: give every imported member a confirmed general induction. ❓ **Trustees to decide.** Without it,
   key holders whose induction legacy never confirmed lose 24-hour access (spec 05 §5.2).
 - `--photos-from https://s3-eu-west-1.amazonaws.com/<legacy-bucket>/production`: copy photos from the old public
-  bucket into the private Spaces bucket. Needs internet access, and `SPACES_BUCKET` set. 🚧 **Placeholder:** the
-  legacy bucket's name.
+  bucket into the private Spaces bucket. Needs internet access, and `SPACES_BUCKET` set. The legacy bucket is
+  `buildbrighton-bbms` (legacy's `S3_BUCKET`; the photos are under its `production/` folder).
 
 🚧 **Decide how the import reaches the old database.** The legacy MySQL is bound to its own server. Options: run the
 import from a trusted machine with `DATABASE_URL` pointing at the managed database (add that machine as a trusted
@@ -599,7 +599,10 @@ yet: the daily comparison report.
 - Only admins (members who may use the admin site) can see its pages; everyone else is sent to log in or refused.
   Open to all: logging in, and the paths the live server will mirror to it (`/acs/`, `/api/devices/`,
   `/gocardless/webhook`), whose answers nobody sees. Every page has a yellow "Shadow site" banner.
-- No proofs of identity (legacy has none) and no photos are copied.
+- No proofs of identity are copied (legacy has none). Members' and equipment photos and expense receipts are copied
+  from legacy's public S3 folder (`SHADOW_PHOTOS_FROM`) into the private bucket `bbms-shadow-files`. Copied files are
+  named by their contents, so the nightly refresh uploads only new or changed ones (photos legacy deletes stay in the
+  bucket until cleared by hand).
 
 **How the copy travels:**
 
@@ -764,7 +767,7 @@ Everything marked 🚧 above, in one place, so the work can be planned:
 3. ~~The health check and HTTPS redirect check~~: done, `/healthz` is answered before both (§3.3)
 4. The hourly proposals tally (§7), equipment photo and receipt storage (§3.2), the bank statement import (§5.4)
 5. Staging with sandbox keys instead of the fakes; the shadow site's device mirror and comparison report (§9.1)
-6. How the import reaches the legacy database (§8), and the legacy photo bucket's name
+6. How the import reaches the legacy database (§8) (the legacy photo bucket is `buildbrighton-bbms`)
 7. CI's `check --deploy --fail-level WARNING` step (`.github/workflows/ci.yml`) fails while GoCardless, Stripe, PayPal,
    Discord, Spaces and the billing heartbeats are unset, because each deploy check warns. Give CI throwaway values, or silence those checks
    there, so the step passes again.

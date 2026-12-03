@@ -5,7 +5,8 @@ The shadow site's nightly job (spec 08 §8.3): replace this site's data with the
     python manage.py refresh_shadow --file F.p7m    # a dump on disk (encrypted, as uploaded)
 
 Runs only on the shadow site (SHADOW_SITE=True). Everything is replaced in one transaction: if the import fails,
-yesterday's copy stays. Proofs of identity aren't in legacy, so none are ever copied. Photos aren't copied.
+yesterday's copy stays. Proofs of identity aren't in legacy, so none are ever copied. With SHADOW_PHOTOS_FROM
+set, members' and equipment photos and expense receipts are copied too (only new or changed files are uploaded).
 """
 
 import tempfile
@@ -61,5 +62,6 @@ class Command(BaseCommand):
                         cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
                         cursor.execute("SET CONSTRAINTS ALL DEFERRED")
                 call_command("flush", interactive=False, verbosity=0)
-                call_command("import_legacy", dump=file.name, stdout=self.stdout, stderr=self.stderr)
+                photos = {"photos_from": settings.SHADOW_PHOTOS_FROM} if settings.SHADOW_PHOTOS_FROM else {}
+                call_command("import_legacy", dump=file.name, stdout=self.stdout, stderr=self.stderr, **photos)
         self.stdout.write(self.style.SUCCESS(f"Shadow site refreshed ({time.monotonic() - started:.0f} s)."))

@@ -5,7 +5,9 @@ import io
 import tempfile
 import urllib.error
 from datetime import datetime
+from pathlib import Path
 
+from django.conf import settings
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import Group
 from django.test import TestCase, override_settings
@@ -14,7 +16,7 @@ from PIL import Image
 from apps.access import tags
 from apps.access.models import AccessEvent, Device, KeyFob
 from apps.equipment.models import Equipment, EquipmentPhoto, Induction, UsageSession
-from apps.legacy.importer import Importer
+from apps.legacy.importer import Importer, store_once
 from apps.legacy.photos import PNG_SIGNATURE, PhotoSource
 from apps.legacy.source import ListSource
 from apps.members.models import Member, MemberChange, MemberPhoto
@@ -745,6 +747,18 @@ class ImportOptionsTests(TestCase):
         self.assertIn("photos copied: 1 approved, 0 waiting for approval", output)
         self.assertIn("1 photo(s) couldn't be fetched (legacy user ids 2)", output)  # Sam's thumbnail isn't a PNG
 
+    def test_copied_files_are_named_by_their_contents_and_stored_once(self):
+        # The shadow site imports the same photos every night: the same file must not be stored again.
+        self.run_import()
+        photo = MemberPhoto.objects.get()
+        digest = hashlib.sha256(PNG_SIGNATURE + b"kim-500").hexdigest()
+        self.assertEqual(photo.image.name, f"member-photos/{digest}.png")
+        stored = sorted(p.name for p in Path(settings.MEDIA_ROOT, "member-photos").iterdir())
+        again = MemberPhoto(member=photo.member, kind=photo.kind)
+        store_once(again.image, PNG_SIGNATURE + b"kim-500", "member-photos", ".png")
+        self.assertEqual(again.image.name, photo.image.name)
+        self.assertEqual(sorted(p.name for p in Path(settings.MEDIA_ROOT, "member-photos").iterdir()), stored)
+
     def test_a_dry_run_only_checks_the_photos(self):
         output = self.run_import(save=False)
         self.assertFalse(MemberPhoto.objects.exists())
@@ -858,8 +872,8 @@ class ExpenseImportTests(TestCase):
 
         output = self.run_import(PhotoSource(PHOTO_FOLDER, opener=opener))
         paid = Expense.objects.get(legacy_id=1)
-        self.assertTrue(paid.receipt.name.endswith(".pdf"))
-        self.assertNotIn("abc", paid.receipt.name)
+        # Named by its contents, not legacy's file name (abc.pdf).
+        self.assertEqual(paid.receipt.name, f"expense-receipts/{hashlib.sha256(pdf).hexdigest()}.pdf")
         with paid.receipt.open("rb") as file:
             self.assertEqual(file.read(), pdf)
         self.assertEqual(Expense.objects.get(legacy_id=3).legacy_receipt, "production/expenses/gone.jpg")

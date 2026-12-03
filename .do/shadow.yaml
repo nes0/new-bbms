@@ -3,7 +3,9 @@
 # A nightly copy of the LIVE legacy data (real members), so it's private: only admins can use its pages
 # (SHADOW_SITE=True), and it reaches nobody. With SHADOW_SITE, every email is dropped, GoCardless, Stripe, PayPal,
 # Discord, Moodle and the heartbeats are switched off whatever the environment says, and the billing jobs only ever run
-# as dry runs. No proofs of identity and no photos are copied.
+# as dry runs. No proofs of identity are copied (legacy has none). Members' and equipment photos and expense receipts
+# are copied from legacy's public S3 folder into the private bucket bbms-shadow-files; only new or changed files are
+# uploaded each night.
 #
 # Each night the live server uploads an encrypted dump (tools/shadow/dump_legacy.sh, 06:30 UTC); refresh-shadow
 # imports it at 08:00 London time. Secrets are never in this file: each `<secret:…>` placeholder is filled in from
@@ -32,6 +34,10 @@ envs:
   - { key: SHADOW_DUMPS_SECRET, value: "<secret:SHADOW_DUMPS_SECRET>", type: SECRET }
   - { key: SHADOW_DUMP_CERT, value: "<secret:SHADOW_DUMP_CERT>" }
   - { key: SHADOW_DUMP_PRIVATE_KEY, value: "<secret:SHADOW_DUMP_PRIVATE_KEY>", type: SECRET }
+  - { key: SHADOW_PHOTOS_FROM, value: "https://s3-eu-west-1.amazonaws.com/buildbrighton-bbms/production" }
+  - { key: SPACES_BUCKET, value: bbms-shadow-files }
+  - { key: SPACES_KEY, value: "<secret:SPACES_KEY>", type: SECRET }
+  - { key: SPACES_SECRET, value: "<secret:SPACES_SECRET>", type: SECRET }
 
 services:
   - name: web
