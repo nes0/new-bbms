@@ -486,6 +486,11 @@ database, different password format, no open database port), so Moodle's login m
 - ⚠️ Verify on the space's Moodle version: OAuth 2 login (Moodle 3.3+), mapping a claim to ID number, and how
   existing accounts (created by the database login) are switched to OAuth 2 and linked. Rehearse on a copy of Moodle.
 
+### The general induction course (decided 2026-12-03)
+- The general induction can also have a Moodle course (an admin setting). Members whose induction was assumed by the
+  legacy import must complete it within a grace period of entries (05 §5.9). Completion is checked like an equipment
+  course's (below): the member's button, and the 15-minute job, which also checks members in a grace period.
+
 ### Linking equipment to courses
 - Each piece of equipment can have a **Moodle course** (its course id). The equipment page and the member's training
   list show a link straight to that course on Moodle, and whether the member has completed it.

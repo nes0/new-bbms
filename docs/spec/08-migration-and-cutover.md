@@ -87,10 +87,13 @@ inductions, machine sessions, the door log and (when asked) **photos**. It print
 (by legacy id) and things to check; it never shows names or emails. `--dry-run` imports, reports and rolls back.
 
 Options:
-- `--mark-inducted`: every imported member except those still setting up gets a **confirmed general induction**
-  (confirmed "by the legacy import", at the time of the import, and logged in their audit log). The door now needs
-  one (05 §5.2) and legacy didn't check it, so without this, key holders whose induction legacy never confirmed lose
-  24-hour access; the report lists how many. ❓ Trustees to decide whether to use it at cutover.
+- `--mark-inducted`: every imported **key holder** whose general induction legacy didn't confirm gets an **assumed**
+  general induction (confirmed "by the legacy import", at the time of the import, marked as assumed, and logged in
+  their audit log). The door now needs one (05 §5.2) and legacy didn't check it, so without this those key holders
+  would lose 24-hour access; the report lists how many. **Decided 2026-12-03: use it at cutover** (and on the shadow
+  site), so every legacy key holder keeps access; once the general induction course is on Moodle, they must complete
+  it within a grace period of entries (05 §5.9). (Before this decision the option marked every imported member
+  except those still setting up.)
 - `--photos-from URL`: copy members' photos (approved, and waiting for approval) from legacy's public S3 folder, e.g.
   `https://s3-eu-west-1.amazonaws.com/<bucket>/production`. They're stored in private storage (Spaces, 01 §1.8)
   under random names (`MemberPhoto`). Legacy names them by the md5 of `users.hash`. Needs internet access, so not on

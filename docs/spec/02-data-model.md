@@ -75,7 +75,9 @@ AcsNode (devices)   Settings (key/value)   AuditLog
   `checked_by`, `checked_at`. The record that ID was checked, holding no copy of the documents.
 - **`audit_log`**: `admin_id`, `user_id`, `action`, `description`. Written when audited fields (`induction_completed`, `trusted`, `key_holder`) change.
   **New** (`MemberChange`): member, field, old value, new value, changed by, changed at; also logs the photo flags,
-  banned and who confirmed the general induction (03 §3.9). Members also gain `inducted_at` (05 §5.9).
+  banned and who confirmed the general induction (03 §3.9). Members also gain `inducted_at` (05 §5.9), and (decided
+  2026-12-03, 05 §5.9) `induction_assumed` (the general induction was assumed by the legacy import, not done; cleared
+  when the online course is completed) and `induction_extra_entries` (entries an admin added to their grace period).
 - **New: `MemberPhoto`** (06 §6.1): member, kind (`current` / `pending`, one of each), image (500 px PNG), thumbnail
   (200 px PNG), uploaded at. Files in private storage (Spaces) under random names; deleting the row deletes them.
 
@@ -185,6 +187,8 @@ row a new field whose default is the starting value.
 | ~~Attendance threshold for the trusted-status review list~~ | Removed 2026-11-10: there's no threshold (05 §5.10, 01 §1.7 Q14). The two settings built on 2026-11-09 were taken out. |
 | Vouching: days since last fob activity for a member to count as active and vouch | new (2026-11-15, 05 §5.10); 30 days, 1–365. **Built** |
 | Vouching threshold (score of vouches minus concerns that notifies the trustees) | new (2026-11-15, 05 §5.10); 3, 1–50. It only notifies; trust stays the trustees' decision. **Built** |
+| General induction course (Moodle course id) | new (2026-12-03, 05 §5.9); empty until the course exists. Setting it starts the grace period for members with an assumed induction |
+| Entries allowed before the general induction course is required | new (2026-12-03, 05 §5.9); 10 visits |
 | Box fee (one-off, non-refundable) | £15 (charged outside BBMS today). **Built** |
 | Lockers allowed per member (admins can override per member) | new; ❓ suggested 1, so it starts at 1 (0–20). **Built** |
 | Locker rents | a default per **size and location**, in Storage → Default rents (06 §6.2), not on this page. **Built** |

@@ -153,6 +153,12 @@ Jon Paterson, Neil Stainton and BBMS contributors.
     start with (settings); a concern doesn't notify the trustees straight away (it shows in the review); a concern
     can carry an optional private note; members with a private profile still appear on the vouching list with their
     name and photo (only members see the page); a waiting member doesn't see how many vouches they have.
+19. ~~Legacy key holders without a confirmed general induction~~ (05 §5.9, 08 §8.2): decided 2026-12-03. Every
+    legacy key holder keeps 24-hour access at cutover (an assumed induction, `--mark-inducted`). Once the general
+    induction course is on Moodle, they must complete it after a grace period of **10 entries** (a setting); members
+    who aren't currently active are told at their next visit, not by email straight away. Proposed, unless the other
+    trustees decide otherwise: once the course exists, **new** members do **both** the online course and the
+    in-person induction confirmed by `comms`.
 
 ## 1.8 Deployment (decided 2026-11-05: managed platform on DigitalOcean)
 
