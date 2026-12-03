@@ -108,6 +108,17 @@ class RefreshShadowTests(TestCase):
         self.assertFalse(Member.objects.filter(email="yesterday@example.com").exists())
         self.assertTrue(Group.objects.filter(name="trustees").exists())
 
+    def test_the_shadows_records_of_device_requests_survive_the_refresh(self):
+        from apps.shadow.models import MirroredRequest
+
+        now = datetime.now(UTC)
+        for days, path in ((1, "/acs/activity"), (100, "/acs/old")):
+            MirroredRequest.objects.create(
+                received_at=now - timedelta(days=days), method="POST", path=path, status=200, mirrored=True
+            )
+        self.refresh(write(encrypted(legacy_dump())))
+        self.assertEqual(list(MirroredRequest.objects.values_list("path", flat=True)), ["/acs/activity"])  # 90 days
+
     def test_a_failed_import_keeps_yesterdays_copy(self):
         with self.assertRaises(KeyError):
             self.refresh(write(encrypted(legacy_dump(leave_out=["users"]))))

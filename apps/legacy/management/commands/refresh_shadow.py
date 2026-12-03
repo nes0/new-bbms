@@ -18,6 +18,7 @@ from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, transaction
+from django.utils import timezone
 
 from apps.legacy import shadow
 
@@ -55,6 +56,8 @@ class Command(BaseCommand):
             file.flush()
             del xml
             with transaction.atomic():
+                # The shadow's own records of the devices' requests survive the refresh (08 §8.3, layer 4).
+                kept = _keep_mirrored_requests()
                 if connection.vendor == "postgresql":
                     # PostgreSQL won't empty a table while foreign key checks are still waiting in this transaction
                     # ("pending trigger events"): run them now, then defer them again for the import.
@@ -72,4 +75,21 @@ class Command(BaseCommand):
                     stderr=self.stderr,
                     **photos,
                 )
+                _restore(kept)
         self.stdout.write(self.style.SUCCESS(f"Shadow site refreshed ({time.monotonic() - started:.0f} s)."))
+
+
+def _keep_mirrored_requests():
+    """The shadow's records of device requests from the last KEEP_DAYS days, to put back after the import."""
+    from apps.shadow.models import KEEP_DAYS, MirroredRequest
+
+    since = timezone.now() - timedelta(days=KEEP_DAYS)
+    return list(MirroredRequest.objects.filter(received_at__gte=since).order_by("received_at"))
+
+
+def _restore(rows):
+    from apps.shadow.models import MirroredRequest
+
+    for row in rows:
+        row.pk = None  # new ids: the refresh started the id sequences again
+    MirroredRequest.objects.bulk_create(rows, batch_size=1000)
