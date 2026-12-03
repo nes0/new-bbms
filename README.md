@@ -63,7 +63,7 @@
 | apps/group\_email/views.py                                      |       33 |        2 |       14 |        2 |     91% |    37, 41 |
 | apps/legacy/importer.py                                         |      878 |       73 |      356 |       44 |     91% |147, 196-\>exit, 285-286, 294-295, 301-302, 317, 358-359, 371-\>370, 394-395, 437-438, 455-456, 483, 516-\>exit, 526, 596, 686-687, 730, 765-766, 768-769, 776, 781-782, 809-810, 814-815, 853, 861, 896-897, 899, 919-921, 930-\>exit, 940-941, 956-957, 1033-1034, 1037-1038, 1063-1065, 1104-1105, 1117-1118, 1138-1140, 1151, 1163, 1223, 1238-1240, 1276-\>1278, 1292-1293, 1295-1296, 1324-\>1312, 1358-1359, 1372, 1393-\>1400, 1420 |
 | apps/legacy/management/commands/import\_legacy.py               |       48 |       11 |       14 |        4 |     73% |62-67, 70, 77-80, 89 |
-| apps/legacy/management/commands/refresh\_shadow.py              |       45 |        3 |        8 |        3 |     89% |43-44, 51, 58-\>64 |
+| apps/legacy/management/commands/refresh\_shadow.py              |       57 |        3 |       10 |        3 |     91% |44-45, 52, 61-\>67 |
 | apps/legacy/photos.py                                           |       58 |        6 |       14 |        3 |     88% |42-44, 66, 72, 84 |
 | apps/legacy/shadow.py                                           |       35 |       13 |        8 |        0 |     56% |31-36, 47-54 |
 | apps/legacy/source.py                                           |      108 |       16 |       42 |        4 |     87% |27, 34-51, 55-57, 60-62, 84, 143-\>135, 151-\>exit, 162 |
@@ -105,6 +105,8 @@
 | apps/proposals/admin.py                                         |       64 |        1 |       14 |        2 |     96% |83-\>85, 94 |
 | apps/proposals/models.py                                        |       86 |        1 |       10 |        0 |     99% |       140 |
 | apps/proposals/voting.py                                        |      114 |        6 |       42 |        6 |     92% |50, 102, 109-\>115, 113-114, 130, 156, 180-\>179 |
+| apps/shadow/middleware.py                                       |       45 |        7 |        8 |        1 |     85% |28-29, 32, 53-54, 67-68 |
+| apps/shadow/models.py                                           |       18 |        1 |        0 |        0 |     94% |        38 |
 | apps/signin/admin.py                                            |       29 |        1 |        2 |        0 |     97% |        20 |
 | apps/signin/middleware.py                                       |       34 |        1 |       16 |        1 |     96% |        40 |
 | apps/signin/models.py                                           |       31 |        4 |        0 |        0 |     87% |27, 45, 49, 60 |
@@ -120,11 +122,11 @@
 | apps/vouching/models.py                                         |       39 |        3 |        0 |        0 |     92% |35, 57, 68 |
 | apps/vouching/vouching.py                                       |      115 |        1 |       34 |        1 |     99% |       101 |
 | bbms/asgi.py                                                    |        4 |        4 |        0 |        0 |      0% |     10-16 |
-| bbms/settings.py                                                |      115 |       18 |       10 |        4 |     81% |46, 156, 215, 326-340 |
+| bbms/settings.py                                                |      115 |       18 |       10 |        4 |     81% |46, 158, 217, 328-342 |
 | bbms/wsgi.py                                                    |        4 |        4 |        0 |        0 |      0% |     10-16 |
-| **TOTAL**                                                       | **15907** |  **809** | **3572** |  **414** | **93%** |           |
+| **TOTAL**                                                       | **15999** |  **817** | **3582** |  **415** | **93%** |           |
 
-144 files skipped due to complete coverage.
+147 files skipped due to complete coverage.
 
 
 ## Setup coverage badge
