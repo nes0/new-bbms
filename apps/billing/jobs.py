@@ -12,6 +12,7 @@ alerts someone. Runs by hand with `--date` or `--dry-run` don't ping: they aren'
 from contextlib import contextmanager
 from datetime import date
 
+from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
@@ -49,6 +50,10 @@ class JobCommand(BaseCommand):
                 today = date.fromisoformat(options["date"])
             except ValueError as error:
                 raise CommandError("--date must be YYYY-MM-DD") from error
+        if settings.SHADOW_SITE and not options["dry_run"]:
+            # The shadow site only ever works out what it would do (08): nothing is charged, sent or kept.
+            self.stdout.write("Shadow site: running as a dry run.")
+            options["dry_run"] = True
         scheduled = not options["date"] and not options["dry_run"]
         if scheduled:
             heartbeat.ping(self.job, "start")

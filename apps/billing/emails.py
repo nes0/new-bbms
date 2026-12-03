@@ -32,8 +32,8 @@ class suppressed:
 
 
 def is_suppressed() -> bool:
-    """Whether this is a dry run (nothing may be sent anywhere)."""
-    return _suppressed.get()
+    """Whether this is a dry run (nothing may be sent anywhere): inside `suppressed()`, or always on the shadow site."""
+    return _suppressed.get() or settings.SHADOW_SITE
 
 
 def _render(template, context):

@@ -29,6 +29,11 @@ DEBUG = env("DEBUG")
 # that stand in for GoCardless, Stripe, PayPal, Discord, Moodle and the devices are on (apps/core/fakes.py), as they
 # are when developing. Never on the live site.
 DEMO_SITE = env.bool("DEMO_SITE", default=False)
+# The shadow site (spec 08 §8.3): a nightly copy of the live legacy data, for comparing the two systems before cutover.
+# It holds real members' data but must never reach anyone: no emails, payments, Discord, Moodle or heartbeats (their
+# settings are blanked at the end of this file, whatever the environment says), the billing jobs always run as dry
+# runs, and only admins can use its pages. Never on the live site, and never with DEMO_SITE or DEBUG.
+SHADOW_SITE = env.bool("SHADOW_SITE", default=False)
 # Where those fakes keep their state between requests: the project folder unless set (a demo site in a container sets
 # it to a volume, so a redeploy keeps it).
 FAKES_DIR = env("FAKES_DIR", default=str(BASE_DIR))
@@ -81,6 +86,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "apps.core.middleware.shadow_site_admins_only",  # does nothing unless SHADOW_SITE
     "django.contrib.messages.middleware.MessageMiddleware",
     "apps.signin.middleware.SigninMiddleware",  # banned members logged out; two-factor for the admin site (06 §6.11)
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -299,3 +305,33 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": env("LOG_LEVEL", default="INFO")},
 }
+
+# The shadow site's nightly copy of the live data (apps/legacy/shadow.py): the private bucket the live server uploads
+# encrypted dumps to (a key that can read it), and the certificate and private key the dumps are encrypted to (PEM; in
+# an environment variable write each line break as \n). Only the shadow site sets these.
+SHADOW_DUMPS_BUCKET = env("SHADOW_DUMPS_BUCKET", default="")
+SHADOW_DUMPS_ENDPOINT = env("SHADOW_DUMPS_ENDPOINT", default="https://lon1.digitaloceanspaces.com")
+SHADOW_DUMPS_REGION = env("SHADOW_DUMPS_REGION", default="lon1")
+SHADOW_DUMPS_KEY = env("SHADOW_DUMPS_KEY", default="")
+SHADOW_DUMPS_SECRET = env("SHADOW_DUMPS_SECRET", default="")
+SHADOW_DUMP_CERT = env("SHADOW_DUMP_CERT", default="").replace("\\n", "\n")
+SHADOW_DUMP_PRIVATE_KEY = env("SHADOW_DUMP_PRIVATE_KEY", default="").replace("\\n", "\n")
+
+# The shadow site sends nothing anywhere (see SHADOW_SITE above). Blanked here, last, so no environment variable can
+# turn a service back on; a blank setting means "not configured" everywhere, and the fakes are off (no DEBUG/DEMO_SITE).
+if SHADOW_SITE:
+    if DEBUG or DEMO_SITE:
+        raise environ.ImproperlyConfigured("SHADOW_SITE can't be used with DEBUG or DEMO_SITE.")
+    EMAIL_BACKEND = "django.core.mail.backends.dummy.EmailBackend"  # every email is dropped
+    EMAIL_HOST = EMAIL_HOST_USER = EMAIL_HOST_PASSWORD = ""
+    GOCARDLESS_ACCESS_TOKEN = ""  # a read-only token for checking payouts may come later (08); none yet
+    STRIPE_SECRET_KEY = ""
+    PAYPAL_ACCOUNT_EMAIL = ""
+    PAYPAL_OLD_ACCOUNT_EMAILS = []
+    DISCORD_CLIENT_ID = DISCORD_CLIENT_SECRET = DISCORD_BOT_TOKEN = DISCORD_GUILD_ID = ""
+    DISCORD_WELCOME_CHANNEL_ID = DISCORD_ANNOUNCEMENT_CHANNEL_ID = ""
+    MOODLE_TOKEN = ""
+    OIDC_RSA_PRIVATE_KEY = ""
+    OAUTH2_PROVIDER.update(OIDC_ENABLED=False, OIDC_RSA_PRIVATE_KEY="")
+    JOB_HEARTBEATS = dict.fromkeys(JOB_HEARTBEATS, "")
+    ID_DOCUMENT_KEYS = []  # proofs of identity are never copied to the shadow site (08)

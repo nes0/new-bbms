@@ -2,6 +2,7 @@
 Copy the legacy system's data into this (empty) database. See apps/legacy/importer.py and spec 08 §8.2.
 
     LEGACY_DATABASE_URL=mysql://user:password@127.0.0.1:3306/bbms python manage.py import_legacy
+    python manage.py import_legacy --dump bbms.xml  # from `mysqldump --xml` instead (the shadow site's nightly copy)
     python manage.py import_legacy --dry-run      # do everything, print the report, then undo it
 
 Options for cutover (spec 08 §8.2):
@@ -24,7 +25,7 @@ from apps.access.models import Device, KeyFob
 from apps.equipment.models import Equipment
 from apps.legacy.importer import Importer
 from apps.legacy.photos import PhotoSource
-from apps.legacy.source import MySQLSource
+from apps.legacy.source import MySQLSource, XmlDumpSource
 from apps.members.models import Member
 
 
@@ -36,6 +37,11 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--source", help="Legacy database URL (default: the LEGACY_DATABASE_URL variable).")
+        parser.add_argument(
+            "--dump",
+            metavar="FILE",
+            help="Read a `mysqldump --xml --single-transaction --order-by-primary` file instead of the database.",
+        )
         parser.add_argument("--dry-run", action="store_true", help="Import, report, then roll everything back.")
         parser.add_argument(
             "--mark-inducted",
@@ -50,8 +56,15 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         url = options["source"] or os.environ.get("LEGACY_DATABASE_URL")
-        if not url:
-            raise CommandError("Give the legacy database with --source or LEGACY_DATABASE_URL.")
+        if options["dump"]:
+            try:
+                source = XmlDumpSource(options["dump"])
+            except (OSError, ValueError) as error:
+                raise CommandError(str(error)) from error
+        elif url:
+            source = None  # connected below, once the checks have passed
+        else:
+            raise CommandError("Give the legacy database with --source or LEGACY_DATABASE_URL, or a dump with --dump.")
         for model in (Member, KeyFob, Device, Equipment):
             if model.objects.exists():
                 raise CommandError(
@@ -68,7 +81,7 @@ class Command(BaseCommand):
 
         started = time.monotonic()
         with transaction.atomic():
-            importer = Importer(MySQLSource(url), mark_inducted=options["mark_inducted"], photos=photos)
+            importer = Importer(source or MySQLSource(url), mark_inducted=options["mark_inducted"], photos=photos)
             report = importer.run()
             for line in report.lines():
                 self.stdout.write(line)

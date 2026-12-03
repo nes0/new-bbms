@@ -1,8 +1,15 @@
 """
-Where legacy rows come from: the legacy MySQL database, or (in tests) plain Python lists.
+Where legacy rows come from: the legacy MySQL database, a dump of it (`mysqldump --xml`, for the shadow site's
+nightly copy, spec 08 §8.3), or (in tests) plain Python lists.
 
-Both give the importer the same thing: for a table name, an iterable of rows as dicts keyed by column name.
+All three give the importer the same thing: for a table name, an iterable of rows as dicts keyed by column name, with
+the same Python types the MySQL driver gives (int, Decimal, datetime, ...).
 """
+
+import re
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from xml.etree import ElementTree
 
 import environ
 
@@ -53,3 +60,99 @@ class MySQLSource:
         with self.connection.cursor() as cursor:
             cursor.execute(f"SELECT COUNT(*) FROM `{table}`")
             return cursor.fetchone()[0]
+
+
+NIL = "{http://www.w3.org/2001/XMLSchema-instance}nil"
+
+
+def _converter(mysql_type: str):
+    """How to turn a column's text from the dump into the value the MySQL driver (pymysql) would give."""
+    base = re.match(r"[a-z]+", mysql_type.lower()).group(0)
+    if base in ("tinyint", "smallint", "mediumint", "int", "integer", "bigint", "year"):
+        return int
+    if base in ("decimal", "numeric"):
+        return Decimal
+    if base in ("float", "double", "real"):
+        return float
+    if base in ("datetime", "timestamp"):
+        return _datetime
+    if base == "date":
+        return _date
+    if base == "time":
+        return _time
+    if base in ("blob", "tinyblob", "mediumblob", "longblob", "binary", "varbinary", "bit"):
+        return lambda text: text.encode()
+    return str
+
+
+def _datetime(text):
+    try:
+        return datetime.fromisoformat(text)
+    except ValueError:
+        return text  # a zero date ('0000-00-00 00:00:00'): pymysql gives the string too, which the importer ignores
+
+
+def _date(text):
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return text
+
+
+def _time(text):
+    sign = -1 if text.startswith("-") else 1
+    hours, minutes, seconds = text.lstrip("-").split(":")
+    return sign * timedelta(hours=int(hours), minutes=int(minutes), seconds=float(seconds))
+
+
+class XmlDumpSource:
+    """
+    A dump of the legacy database made with `mysqldump --xml --single-transaction --order-by-primary` (times in UTC,
+    mysqldump's default). Each table is read straight from the file when asked for, so the door log isn't all held in
+    memory at once.
+    """
+
+    def __init__(self, path):
+        self.path = str(path)
+        self.types = {}  # table -> {column: converter}
+        try:
+            for _event, element in ElementTree.iterparse(self.path):
+                if element.tag == "table_structure":
+                    self.types[element.get("name")] = {
+                        field.get("Field"): _converter(field.get("Type")) for field in element.iter("field")
+                    }
+                    element.clear()
+                elif element.tag == "table_data":
+                    element.clear()
+        except ElementTree.ParseError as error:
+            raise ValueError(f"{self.path} isn't a mysqldump --xml file ({error})") from error
+        if not self.types:
+            raise ValueError(f"{self.path} isn't a mysqldump --xml file (no tables in it)")
+
+    def _table(self, table):
+        if table not in self.types:
+            raise KeyError(f"The dump has no table {table!r}")
+        convert = self.types[table]
+        reading = False
+        for event, element in ElementTree.iterparse(self.path, events=("start", "end")):
+            if element.tag == "table_data":
+                if event == "start":
+                    reading = element.get("name") == table
+                elif reading:
+                    return
+            elif reading and event == "end" and element.tag == "row":
+                row = {}
+                for field in element.iter("field"):
+                    name = field.get("name")
+                    row[name] = None if field.get(NIL) == "true" else convert.get(name, str)(field.text or "")
+                element.clear()
+                yield row
+
+    def rows(self, table: str, order_by: str = "id"):
+        if order_by == "id":
+            yield from self._table(table)  # the dump is in primary key order (--order-by-primary)
+        else:
+            yield from sorted(self._table(table), key=lambda row: row.get(order_by) or 0)
+
+    def count(self, table: str) -> int:
+        return sum(1 for _ in self._table(table))

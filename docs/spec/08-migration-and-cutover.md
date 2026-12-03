@@ -185,6 +185,11 @@ The live site stays in charge throughout, and **the shadow site can't charge any
   bill, and which members it **would** suspend or mark as left, but sends nothing to GoCardless and no emails.
 - It talks to GoCardless and Stripe only with **read-only API keys**, so it can fetch events, payments and payouts
   (also to test reconciliation, 04 §4.9) but can't move money.
+- **Built 2026-12-03** (docs/deployment.md §9.1): `SHADOW_SITE=True` switches off every outside service in the settings
+  (no emails, GoCardless, Stripe, PayPal, Discord, Moodle or heartbeats) and makes the billing jobs dry runs; only
+  admins can see its pages. The live server uploads an encrypted `mysqldump --xml` nightly at 06:30 UTC, and
+  `refresh_shadow` imports it at 08:00 London time, all in one transaction. For now it has **no** GoCardless or
+  Stripe keys at all; read-only keys for reconciliation can be added later.
 
 ### Layer 4: mirroring the live site's inputs into the shadow site
 - **Device traffic** (the front door and the laser): the live server's nginx (1.15.8, which has the built-in `mirror`

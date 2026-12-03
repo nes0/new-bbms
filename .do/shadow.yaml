@@ -1,0 +1,88 @@
+# The shadow site on DigitalOcean App Platform (spec 08 §8.3, layers 3 and 4; docs/deployment.md §9).
+#
+# A nightly copy of the LIVE legacy data (real members), so it's private: only admins can use its pages
+# (SHADOW_SITE=True), and it reaches nobody. With SHADOW_SITE, every email is dropped, GoCardless, Stripe, PayPal,
+# Discord, Moodle and the heartbeats are switched off whatever the environment says, and the billing jobs only ever run
+# as dry runs. No proofs of identity and no photos are copied.
+#
+# Each night the live server uploads an encrypted dump (tools/shadow/dump_legacy.sh, 06:30 UTC); refresh-shadow
+# imports it at 08:00 London time. Secrets are never in this file: each `<secret:…>` placeholder is filled in from
+# ~/.config/bbms-do/shadow.env by tools/do/apply_spec.py.
+name: bbms-shadow
+region: lon
+
+alerts:
+  - rule: DEPLOYMENT_FAILED
+  - rule: DOMAIN_FAILED
+
+envs:
+  - { key: DEBUG, value: "False" }
+  - { key: SHADOW_SITE, value: "True" }
+  - { key: DATABASE_URL, value: "${db.DATABASE_URL}" }
+  - { key: ALLOWED_HOSTS, value: "${APP_DOMAIN}" }
+  - { key: CSRF_TRUSTED_ORIGINS, value: "${APP_URL}" }
+  - { key: SITE_URL, value: "${APP_URL}" }
+  - { key: SECURE_SSL_REDIRECT, value: "True" }
+  - { key: CLIENT_IP_HEADER, value: HTTP_DO_CONNECTING_IP }
+  - { key: SESSION_COOKIE_NAME, value: bbms_shadow_session }
+  - { key: CSRF_COOKIE_NAME, value: bbms_shadow_csrf }
+  - { key: SECRET_KEY, value: "<secret:SECRET_KEY>", type: SECRET }
+  - { key: SHADOW_DUMPS_BUCKET, value: bbms-shadow-dumps }
+  - { key: SHADOW_DUMPS_KEY, value: "<secret:SHADOW_DUMPS_KEY>", type: SECRET }
+  - { key: SHADOW_DUMPS_SECRET, value: "<secret:SHADOW_DUMPS_SECRET>", type: SECRET }
+  - { key: SHADOW_DUMP_CERT, value: "<secret:SHADOW_DUMP_CERT>" }
+  - { key: SHADOW_DUMP_PRIVATE_KEY, value: "<secret:SHADOW_DUMP_PRIVATE_KEY>", type: SECRET }
+
+services:
+  - name: web
+    git: &source { repo_clone_url: "https://github.com/nes0/new-bbms.git", branch: main }
+    dockerfile_path: Dockerfile
+    http_port: 8080
+    instance_size_slug: apps-s-1vcpu-0.5gb
+    instance_count: 1
+    health_check: { http_path: /healthz }
+    envs:
+      - { key: WEB_CONCURRENCY, value: "2" }
+
+jobs:
+  - &job
+    name: migrate
+    kind: PRE_DEPLOY
+    git: *source
+    dockerfile_path: Dockerfile
+    instance_size_slug: apps-s-1vcpu-0.5gb
+    run_command: python manage.py migrate --noinput
+
+  # The nightly copy, after the live server's upload (06:30 UTC, after legacy's nightly jobs).
+  - <<: *job
+    name: refresh-shadow
+    kind: SCHEDULED
+    instance_size_slug: apps-s-1vcpu-1gb-fixed
+    schedule: { cron: "0 8 * * *", time_zone: Europe/London }
+    run_command: python manage.py refresh_shadow
+
+  # The billing jobs, as on the live site but always dry runs (SHADOW_SITE): what the new system WOULD charge and
+  # change tonight, to compare with what legacy actually did (in tomorrow's copy).
+  - <<: *job
+    name: create-charges
+    kind: SCHEDULED
+    schedule: { cron: "0 1 * * *", time_zone: Europe/London }
+    run_command: python manage.py create_charges
+  - <<: *job
+    name: bill-members
+    kind: SCHEDULED
+    schedule: { cron: "30 1 * * *", time_zone: Europe/London }
+    run_command: python manage.py bill_members
+  - <<: *job
+    name: check-memberships
+    kind: SCHEDULED
+    schedule: { cron: "0 6 * * *", time_zone: Europe/London }
+    run_command: python manage.py check_memberships
+
+databases:
+  - name: db
+    engine: PG
+    production: true
+    cluster_name: bbms-nonprod
+    db_name: shadow
+    db_user: shadow
