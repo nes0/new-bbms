@@ -556,8 +556,13 @@ emails only in the log. Every demo member logs in with the shared `DEMO_PASSWORD
 
 ```bash
 tools/do/apply_spec.py .do/staging.yaml          # update the app from the spec (fills in the secrets), then deploy
-doctl apps create-deployment <app-id>            # or: just redeploy the latest main without changing the spec
+doctl apps create-deployment <app-id> --force-rebuild   # or: just redeploy the latest main
 ```
+
+Applying a changed spec, or a plain `create-deployment`, can **reuse the previous build** instead of fetching the
+latest `main` (found 2026-12-03: an update ran a build from two merges earlier). When new code must go out, add
+`--force-rebuild`, and check the commit: `doctl apps get-deployment <app-id> <deployment-id> -o json` shows each
+component's `source_commit_hash`.
 
 To make a database owned by its user (needed on PostgreSQL 15 and later, where a normal user can't create tables in
 someone else's database): `doctl databases db create`, `doctl databases user create`, then, as `doadmin`,
