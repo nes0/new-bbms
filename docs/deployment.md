@@ -464,8 +464,8 @@ after local midnight, and write the chosen times in the table. ❓ The order mat
 
 Notes:
 
-- The minimum interval for a scheduled job may be **15 minutes** (⚠️ verify). That's why the device check runs every
-  15 minutes, not 10 as in legacy.
+- The minimum interval for a scheduled job is **15 minutes** (confirmed 2026-12-03: DigitalOcean refuses a shorter
+  one). That's why the device check runs every 15 minutes, not 10 as in legacy.
 - The four billing jobs ping a heartbeat on every scheduled run (§6.6).
 - `create_charges`, `bill_members`, `check_memberships` and `retry_direct_debits` take `--date YYYY-MM-DD` (run as if
   it were that day, to catch up a missed night) and `--dry-run` (work it out, report, change nothing, send nothing).
