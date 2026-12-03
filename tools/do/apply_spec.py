@@ -30,7 +30,10 @@ def read_env(path: Path) -> dict[str, str]:
         line = line.strip()
         if line and not line.startswith("#"):
             name, _, value = line.partition("=")
-            values[name.strip()] = value.strip()
+            value = value.strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                value = value[1:-1]  # NAME="a value", as .env files are often written
+            values[name.strip()] = value
     return values
 
 
@@ -54,7 +57,8 @@ def main() -> int:
     if missing:
         print(f"Missing from {env_file}: {', '.join(missing)}", file=sys.stderr)
         return 1
-    filled = PLACEHOLDER.sub(lambda m: secrets[m.group(1)], spec)
+    # Each placeholder sits inside "double quotes" in the YAML: escape what would end or change the string there.
+    filled = PLACEHOLDER.sub(lambda m: secrets[m.group(1)].replace("\\", "\\\\").replace('"', '\\"'), spec)
 
     fd, path = tempfile.mkstemp(prefix="spec-", suffix=".yaml", dir=env_file.parent)  # mode 600
     try:
