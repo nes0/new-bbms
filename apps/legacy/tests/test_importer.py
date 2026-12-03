@@ -784,15 +784,37 @@ class ImportOptionsTests(TestCase):
         with self.assertRaises(ValueError):
             PhotoSource("http://photos.example.com/bucket/production")
 
-    def test_mark_inducted_confirms_everyone_who_has_been_a_member(self):
+    def test_mark_inducted_gives_key_holders_an_assumed_induction(self):
+        # Decided 2026-12-03 (05 §5.9): legacy key holders keep access; nobody else is marked.
+        before = {m.legacy_id: m.general_induction_status for m in self.imported_members()}
         output = self.run_import(mark_inducted=True)
-        for legacy_id in (1, 2, 3, 5, 6):
-            self.assertEqual(Member.objects.get(legacy_id=legacy_id).general_induction_status, "confirmed", legacy_id)
+        marked = 0
+        for member in Member.objects.filter(legacy_id__isnull=False):
+            if member.key_holder:
+                self.assertEqual(member.general_induction_status, "confirmed", member.legacy_id)
+                assumed = before[member.legacy_id] != "confirmed"
+                self.assertEqual(member.induction_assumed, assumed, member.legacy_id)
+                marked += assumed
+            else:
+                self.assertEqual(member.general_induction_status, before[member.legacy_id], member.legacy_id)
+                self.assertFalse(member.induction_assumed, member.legacy_id)
+        self.assertGreater(marked, 0)
         self.assertEqual(Member.objects.get(legacy_id=1).inducted_by, Member.objects.get(legacy_id=3))  # kept
-        change = MemberChange.objects.get(member__legacy_id=6, field="induction confirmed by")
-        self.assertEqual(change.new_value, "the legacy import (--mark-inducted)")
-        self.assertIn("--mark-inducted: 4 member(s) given a confirmed general induction", output)
+        change = MemberChange.objects.filter(field="induction confirmed by", new_value__contains="--mark-inducted")
+        self.assertEqual(change.count(), marked)
+        self.assertIn(f"--mark-inducted: {marked} key holder(s) given an assumed general induction", output)
         self.assertNotIn("key holder(s) without a confirmed general induction", output)
+
+    def imported_members(self):
+        """The members as imported without --mark-inducted (then cleared, so the real import runs on an empty
+        database)."""
+        from django.db import transaction
+
+        with transaction.atomic():
+            self.run_import()
+            members = list(Member.objects.filter(legacy_id__isnull=False))
+            transaction.set_rollback(True)
+        return members
 
 
 def expense(id, user_id, amount, *, approved=0, declined=0, by=0, file="", category="tools"):

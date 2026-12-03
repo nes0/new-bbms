@@ -46,6 +46,8 @@ DEFAULTS = {
     "occupancy_reset_hour": "4",
     "vouch_active_days": "30",
     "vouch_threshold": "3",
+    "general_induction_course": "",
+    "induction_course_entries": "10",
 }
 
 

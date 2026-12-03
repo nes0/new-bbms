@@ -275,6 +275,26 @@ class SiteSettings(models.Model):
         'links, "check now" and "Log in with BBMS" are switched off.',
     )
 
+    # --- the general induction course (05 §5.9, decided 2026-12-03) ---
+    general_induction_course = models.PositiveIntegerField(
+        "general induction course (Moodle course id)",
+        null=True,
+        blank=True,
+        help_text="Empty until the course exists on Moodle. Setting it starts the grace period for members whose "
+        "induction was assumed by the legacy import, and new members then need the course as well as the in-person "
+        "induction.",
+    )
+    general_induction_course_since = models.DateField(
+        null=True, blank=True, editable=False, help_text="When the course was set (set automatically)."
+    )
+    induction_course_entries = models.PositiveSmallIntegerField(
+        "entries allowed before the general induction course is required",
+        default=10,
+        validators=[MinValueValidator(1), MaxValueValidator(100)],
+        help_text="For members whose induction was assumed by the legacy import: days on which the door let them in "
+        "after the course was set, before the door needs the course. An admin can give a member more.",
+    )
+
     # How the admin groups them.
     GROUPS = (
         ("The site", ("space_name",)),
@@ -305,6 +325,7 @@ class SiteSettings(models.Model):
         ("Logging in", ("admins_need_two_factor",)),
         ("Discord", ("discord_welcome_message",)),
         ("Moodle", ("moodle_url",)),
+        ("General induction", ("general_induction_course", "induction_course_entries")),
     )
 
     class Meta:
@@ -316,6 +337,11 @@ class SiteSettings(models.Model):
 
     def save(self, *args, **kwargs):
         self.pk = 1  # there is only ever one row
+        # The grace period for assumed inductions counts from the day the course was set (05 §5.9).
+        if self.general_induction_course and not self.general_induction_course_since:
+            self.general_induction_course_since = timezone.localdate()
+        elif not self.general_induction_course:
+            self.general_induction_course_since = None
         stored = SiteSettings.objects.filter(pk=1).values("minimum_session_minutes").first()
         super().save(*args, **kwargs)
         if stored and stored["minimum_session_minutes"] != self.minimum_session_minutes:

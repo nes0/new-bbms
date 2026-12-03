@@ -81,6 +81,21 @@ class Member(AbstractBaseUser, PermissionsMixin):
         verbose_name="induction confirmed by",
     )
     inducted_at = models.DateTimeField("induction confirmed", null=True, blank=True)
+    # Legacy key holders whose induction legacy never confirmed keep access at cutover: the import assumes it (05 §5.9,
+    # decided 2026-12-03). Once the general induction course is on Moodle they must complete it within a grace period
+    # of entries; completing it clears this.
+    induction_assumed = models.BooleanField(
+        "induction assumed by the legacy import",
+        default=False,
+        help_text="They keep access, but must complete the online general induction course once it exists (05 §5.9).",
+    )
+    induction_extra_entries = models.PositiveSmallIntegerField(
+        "extra entries before the induction course is needed",
+        default=0,
+        help_text="Added to the setting, for a member with an assumed induction who needs longer.",
+    )
+    induction_course_told_at = models.DateTimeField(null=True, blank=True, editable=False)
+    induction_course_warned_at = models.DateTimeField(null=True, blank=True, editable=False)
     rules_agreed_at = models.DateTimeField(null=True, blank=True)
     # Whole pounds in the legacy system; pence here (02 §2.2). The minimums are settings (02 §2.8).
     monthly_subscription_pence = models.PositiveIntegerField(null=True, blank=True)

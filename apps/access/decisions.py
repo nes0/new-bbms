@@ -103,6 +103,10 @@ def door_refusal_reason(member) -> str:
         return "email_not_confirmed"  # 24-hour access needs a confirmed email address (03 §3.1)
     if not member.induction_confirmed:
         return "no_induction"  # 24-hour access needs a confirmed general induction (05 §5.9)
+    from apps.members import induction_course
+
+    if induction_course.needs_course(member):
+        return induction_course.REASON  # the online general induction course, after any grace period (05 §5.9)
     if not (member.photo_approved or member.photo_on_wall):
         return "no_photo"
     return ""

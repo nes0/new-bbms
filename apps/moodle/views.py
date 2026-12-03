@@ -9,6 +9,7 @@ from django.views.decorators.http import require_POST
 
 from apps.equipment.models import Equipment, Induction, TrainingCompletion
 from apps.equipment.pages import training_state
+from apps.members import induction_course
 
 from . import client, completion
 
@@ -54,7 +55,8 @@ def _back(request):
 @require_POST
 def check_now(request, course_id):
     """ "I've finished the course, check now", from the training page or a machine's page."""
-    if not Equipment.objects.filter(moodle_course_id=course_id, archived=False).exists():
+    general = course_id == induction_course.course_id()
+    if not general and not Equipment.objects.filter(moodle_course_id=course_id, archived=False).exists():
         messages.error(request, "That isn't one of our online courses.")
         return _back(request)
     if not client.enabled():

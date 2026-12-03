@@ -24,6 +24,8 @@ AUDITED_FIELDS = (
     "key_holder",
     "induction_completed",
     "inducted_by",
+    "induction_assumed",
+    "induction_extra_entries",
     "photo_approved",
     "photo_on_wall",
     "banned",

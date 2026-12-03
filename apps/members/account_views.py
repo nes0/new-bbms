@@ -77,6 +77,7 @@ def account(request):
         "trained_on": _trained_on(member),
         "attendance": attendance.attendance(member),  # 05 §5.10
         "door_reason": door_refusal_reason(member),  # "" when their fob opens the front door (05 §5.2)
+        **_induction_course(member),
         "unpaid_charges": member.charges.filter(status__in=("due", "failed")).count(),
         "payment_day_suffix": _ordinal(member.payment_day) if member.payment_day else "",
         "discord_enabled": discord.enabled(),
@@ -259,3 +260,25 @@ def change_email(request):
             return redirect("members:account")
         messages.info(request, "We've only just sent one. Please wait a minute and try again.")
     return render(request, "members/change_email.html", {"form": form})
+
+
+def _induction_course(member):
+    """The online general induction course, if this member needs it (05 §5.9): the grace period, and the link."""
+    from apps.moodle import client
+
+    from . import induction_course
+
+    course = induction_course.course_id()
+    if not course or induction_course.course_done(member, course):
+        return {}
+    grace = induction_course.grace(member)
+    if grace is None and not induction_course.needs_course(member):
+        return {}
+    return {
+        "induction_course": {
+            "id": course,
+            "link": client.course_link(course),
+            "grace": grace,
+            "can_check": client.enabled(),
+        }
+    }
