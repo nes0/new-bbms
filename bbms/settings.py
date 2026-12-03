@@ -76,10 +76,12 @@ INSTALLED_APPS = [
     "apps.moodle",
     "apps.group_email",
     "apps.vouching",
+    "apps.shadow",
 ]
 
 MIDDLEWARE = [
     "apps.core.middleware.health_check",  # first: the platform calls it by IP address, over HTTP
+    "apps.shadow.middleware.record_device_requests",  # does nothing unless SHADOW_SITE (08 §8.3)
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
