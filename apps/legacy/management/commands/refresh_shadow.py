@@ -29,7 +29,7 @@ from apps.legacy import shadow
 from apps.legacy.importer import Importer
 from apps.legacy.photos import PhotoSource
 from apps.legacy.source import XmlDumpSource
-from apps.shadow import compare
+from apps.shadow import compare, report_email
 from apps.shadow.models import KEEP_DAYS, ComparisonReport, MirroredRequest, ShadowJobRun
 
 STALE_AFTER = timedelta(hours=30)  # a dump older than this means last night's upload didn't happen
@@ -82,8 +82,11 @@ class Command(BaseCommand):
                 call_command("flush", interactive=False, verbosity=0)
                 importer = self.import_dump(file.name)
                 _restore(kept)
-                self.compare(importer, since=since, until=uploaded, now=now, before=before, dump=name)
+                report = self.compare(importer, since=since, until=uploaded, now=now, before=before, dump=name)
         self.stdout.write(self.style.SUCCESS(f"Shadow site refreshed ({time.monotonic() - started:.0f} s)."))
+        # After the refresh is saved: an email that fails mustn't undo it.
+        if report_email.send(report):
+            self.stdout.write("Comparison report emailed.")
 
     def import_dump(self, path):
         """The import, as `import_legacy --dump --mark-inducted [--photos-from]`: as at cutover (decided 2026-12-03),
@@ -107,12 +110,13 @@ class Command(BaseCommand):
             credit_differences=importer.credit_differences,
             members_counted=len(importer.members),
         )
-        ComparisonReport.objects.create(
+        report = ComparisonReport.objects.create(
             made_at=now, covers_from=since, covers_to=until, dump=dump, differences=total, sections=sections
         )
         self.stdout.write(f"Comparison with the live site: {total} difference(s).")
         for section in sections:
             self.stdout.write(f"  {section['title']}: {section['matched']} matched, {section['differences']} differ")
+        return report
 
 
 def _keep():

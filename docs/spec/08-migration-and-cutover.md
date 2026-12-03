@@ -218,8 +218,9 @@ Every difference is either fixed or explained. Cutover happens after a run of da
 cycles, about 8 weeks) with no unexplained differences.
 
 **Built 2026-12-03** (`apps/shadow/compare.py`), made by the 08:00 refresh, when the shadow's own records of the past
-day and the fresh copy of the live data are both at hand. Not emailed (the shadow site emails nobody): admins read it on
-the shadow site at `/shadow/reports/`, kept day by day. Members are shown by legacy id. Sections:
+day and the fresh copy of the live data are both at hand. Admins read it on the shadow site at `/shadow/reports/`, kept
+day by day, and it's emailed to the build team (`SHADOW_REPORT_TO`): the only email the shadow site sends, through its
+own SMTP login, with the counts and first differences and a link to the full report. Members are shown by legacy id. Sections:
 - **Door and machine decisions:** every tap in legacy's log (front door and machines), matched to the shadow's answer
   to the mirrored copy of the same request (same device and fob, within 90 seconds). Listed: different answers, taps
   with no copy at the shadow, and copies not in legacy's log. Unknown fobs are left out (legacy doesn't log them).

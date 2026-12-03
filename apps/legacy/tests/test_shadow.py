@@ -135,6 +135,18 @@ class RefreshShadowTests(TestCase):
         self.assertEqual(ComparisonReport.objects.count(), 2)
         self.assertEqual(latest.covers_from, first.covers_to)  # each report starts where the last one ended
 
+    @override_settings(
+        SHADOW_REPORT_TO=["build-team@example.com"],
+        SHADOW_REPORT_EMAIL_HOST="smtp.example.com",
+        SHADOW_REPORT_EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    )
+    def test_the_report_is_emailed_after_the_refresh(self):
+        from django.core import mail
+
+        output = self.refresh(write(encrypted(legacy_dump())))
+        self.assertIn("Comparison report emailed.", output)
+        self.assertEqual([m.to for m in mail.outbox], [["build-team@example.com"]])
+
     def test_a_failed_import_keeps_yesterdays_copy(self):
         with self.assertRaises(KeyError):
             self.refresh(write(encrypted(legacy_dump(leave_out=["users"]))))
