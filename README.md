@@ -66,7 +66,7 @@
 | apps/legacy/management/commands/refresh\_shadow.py              |       44 |        3 |        8 |        3 |     88% |42-43, 50, 57-\>63 |
 | apps/legacy/photos.py                                           |       58 |        6 |       14 |        3 |     88% |42-44, 66, 72, 84 |
 | apps/legacy/shadow.py                                           |       35 |       13 |        8 |        0 |     56% |31-36, 47-54 |
-| apps/legacy/source.py                                           |      100 |       15 |       38 |        2 |     88% |27, 34-51, 55-57, 60-62, 84, 137-\>exit |
+| apps/legacy/source.py                                           |      108 |       16 |       42 |        4 |     87% |27, 34-51, 55-57, 60-62, 84, 143-\>135, 151-\>exit, 162 |
 | apps/members/account\_forms.py                                  |       80 |        1 |       20 |        1 |     98% |        34 |
 | apps/members/account\_views.py                                  |      162 |        4 |       36 |        1 |     97% |146, 209-211 |
 | apps/members/admin.py                                           |      283 |        8 |       76 |        6 |     96% |207, 319, 343, 380, 466-\>468, 481-482, 495-496 |
@@ -120,7 +120,7 @@
 | bbms/asgi.py                                                    |        4 |        4 |        0 |        0 |      0% |     10-16 |
 | bbms/settings.py                                                |      114 |       18 |       10 |        4 |     81% |46, 156, 215, 323-337 |
 | bbms/wsgi.py                                                    |        4 |        4 |        0 |        0 |      0% |     10-16 |
-| **TOTAL**                                                       | **15590** |  **792** | **3514** |  **404** | **93%** |           |
+| **TOTAL**                                                       | **15598** |  **793** | **3518** |  **406** | **93%** |           |
 
 144 files skipped due to complete coverage.
 
