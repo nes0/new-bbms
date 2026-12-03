@@ -223,6 +223,7 @@ class Importer:
         self.box_payments = {}  # legacy user id -> legacy id of the payment that paid their box
         self.inducted_by = {}  # legacy user id -> legacy id of who confirmed their general induction
         self.legacy_credit = {}  # legacy user id -> their cached credit in legacy (users.cash_balance, pence)
+        self.credit_differences = []  # (legacy user id, new minus legacy in pence), for the shadow's comparison
         self.user_hashes = {}  # legacy user id -> users.hash (names their photos)
         self.induction_payments = {}  # legacy induction id -> legacy payment id
         self.match_strings = {}  # legacy user id -> users.import_match_string, tidied
@@ -1191,6 +1192,7 @@ class Importer:
             legacy = self.legacy_credit.get(legacy_id, 0)
             if credit.get(member.pk, 0) != legacy:
                 differences.append((legacy_id, credit.get(member.pk, 0) - legacy))
+        self.credit_differences = differences
         if differences:
             sample = ", ".join(f"{i} ({d:+d}p)" for i, d in differences[:10])
             self.report.note(

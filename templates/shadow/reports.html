@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block page_name %}Comparison reports{% endblock %}
+{% block title %}Comparison reports · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<header class="page-heading"><p class="eyebrow">Shadow site</p><h1>Comparison with the live site</h1></header>
+<p class="hint">Made at each morning's refresh: what this site decided or would have done, set against what the live
+  site did. Every difference should be fixed or explained before the switch-over.</p>
+<div class="scroll"><table class="table">
+  <thead><tr><th>Made</th><th>Covers</th><th>Differences</th></tr></thead>
+  <tbody>
+  {% for report in reports %}
+    <tr>
+      <td><a href="{% url 'shadow:report' report.pk %}">{{ report.made_at|date:"D j M Y, H:i" }}</a></td>
+      <td>{% if report.covers_from %}{{ report.covers_from|date:"j M H:i" }} to {% endif %}{{ report.covers_to|date:"j M H:i" }}</td>
+      <td>{{ report.differences }}</td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="3">No reports yet: the first is made at the next morning's refresh.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}
