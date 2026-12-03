@@ -16,7 +16,7 @@ from pathlib import Path
 from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
-from django.db import transaction
+from django.db import connection, transaction
 
 from apps.legacy import shadow
 
@@ -54,6 +54,12 @@ class Command(BaseCommand):
             file.flush()
             del xml
             with transaction.atomic():
+                if connection.vendor == "postgresql":
+                    # PostgreSQL won't empty a table while foreign key checks are still waiting in this transaction
+                    # ("pending trigger events"): run them now, then defer them again for the import.
+                    with connection.cursor() as cursor:
+                        cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+                        cursor.execute("SET CONSTRAINTS ALL DEFERRED")
                 call_command("flush", interactive=False, verbosity=0)
                 call_command("import_legacy", dump=file.name, stdout=self.stdout, stderr=self.stderr)
         self.stdout.write(self.style.SUCCESS(f"Shadow site refreshed ({time.monotonic() - started:.0f} s)."))
