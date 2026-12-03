@@ -1,5 +1,17 @@
 # Testing the Docker image on the legacy clone droplet
 
+**Stopped 2026-12-03.** The legacy clone is switched off; the demo site on the same droplet (`tools/demo_site/`) still
+runs. Its nginx site link was removed, its services stopped and disabled (`supervisor php7.1-fpm mysql beanstalkd
+memcached sendmail postgresql postgresql@9.5-main`), and its two cron lines in `/etc/crontab` commented out (backup
+`/root/crontab.bak-*`). Nothing was deleted. To bring it back, for the front-door suite (`tests/door_compat/`) say:
+
+```bash
+ln -s /etc/nginx/sites-available/bbms.buildbrighton.com /etc/nginx/sites-enabled/ && nginx -t && systemctl reload nginx
+for s in mysql php7.1-fpm memcached beanstalkd; do systemctl enable --now $s; done
+```
+
+(and uncomment the two lines in `/etc/crontab` if its scheduled jobs are wanted).
+
 The sanitized legacy clone (see the project notes for its address and SSH key) can also run the **new** site in
 Docker, next to the legacy one, with the clone's data imported. Set up on 2026-11-07. Everything new listens on
 `127.0.0.1` only; you reach it through an SSH tunnel.
