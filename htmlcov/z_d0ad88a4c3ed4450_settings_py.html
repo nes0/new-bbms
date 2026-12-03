@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Coverage for bbms/settings.py: 81%</title>
+    <title>Coverage for bbms/settings.py: 82%</title>
     <link rel="icon" sizes="32x32" href="favicon_32_cb_c827f16f.png">
     <link rel="stylesheet" href="style_cb_4667309f.css" type="text/css">
     <script src="coverage_html_cb_54cfdca1.js" defer></script>
@@ -12,7 +12,7 @@
     <div class="content">
         <h1>
             <span class="text">Coverage for </span><b>bbms<span class="sep">/</span>settings.py</b>:
-            <span class="pc_cov">81%</span>
+            <span class="pc_cov">82%</span>
         </h1>
         <aside id="help_panel_wrapper">
             <input id="help_panel_state" type="checkbox">
@@ -55,8 +55,8 @@
             </div>
         </aside>
         <h2>
-            <span class="text">115 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">97<span class="text"> run</span></button>
+            <span class="text">122 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">104<span class="text"> run</span></button>
             <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">18<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
             <button type="button" class="par run show_par button_toggle_par" value="par" data-shortcut="p" title="Toggle lines partially run">4<span class="text"> partial</span></button>
@@ -67,7 +67,7 @@
             <a id="nextFileLink" class="nav" href="z_d0ad88a4c3ed4450_wsgi_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-03 22:31 +0000
+            created at 2026-12-03 22:54 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -405,25 +405,34 @@
     <p class="pln"><span class="n"><a id="t321" href="#t321">321</a></span><span class="t"><span class="com"># Where the refresh copies photos and receipts from: legacy&#x27;s public S3 folder, as `import_legacy --photos-from` takes</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t322" href="#t322">322</a></span><span class="t"><span class="com"># it (https://s3-eu-west-1.amazonaws.com/&lt;bucket&gt;/production). Empty: no photos are copied.</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t323" href="#t323">323</a></span><span class="t"><span class="nam">SHADOW_PHOTOS_FROM</span> <span class="op">=</span> <span class="nam">env</span><span class="op">(</span><span class="str">&quot;SHADOW_PHOTOS_FROM&quot;</span><span class="op">,</span> <span class="nam">default</span><span class="op">=</span><span class="str">&quot;&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t324" href="#t324">324</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t325" href="#t325">325</a></span><span class="t"><span class="com"># The shadow site sends nothing anywhere (see SHADOW_SITE above). Blanked here, last, so no environment variable can</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t326" href="#t326">326</a></span><span class="t"><span class="com"># turn a service back on; a blank setting means &quot;not configured&quot; everywhere, and the fakes are off (no DEBUG/DEMO_SITE).</span>&nbsp;</span><span class="r"></span></p>
-    <p class="par run show_par"><span class="n"><a id="t327" href="#t327">327</a></span><span class="t"><span class="key">if</span> <span class="nam">SHADOW_SITE</span><span class="op">:</span>&nbsp;</span><span class="r"><span class="annotate short">327&#x202F;&#x219B;&#x202F;328</span><span class="annotate long">line 327 didn't jump to line 328 because the condition on line 327 was never true</span></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t328" href="#t328">328</a></span><span class="t">    <span class="key">if</span> <span class="nam">DEBUG</span> <span class="key">or</span> <span class="nam">DEMO_SITE</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t329" href="#t329">329</a></span><span class="t">        <span class="key">raise</span> <span class="nam">environ</span><span class="op">.</span><span class="nam">ImproperlyConfigured</span><span class="op">(</span><span class="str">&quot;SHADOW_SITE can&#x27;t be used with DEBUG or DEMO_SITE.&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t330" href="#t330">330</a></span><span class="t">    <span class="nam">EMAIL_BACKEND</span> <span class="op">=</span> <span class="str">&quot;django.core.mail.backends.dummy.EmailBackend&quot;</span>  <span class="com"># every email is dropped</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t331" href="#t331">331</a></span><span class="t">    <span class="nam">EMAIL_HOST</span> <span class="op">=</span> <span class="nam">EMAIL_HOST_USER</span> <span class="op">=</span> <span class="nam">EMAIL_HOST_PASSWORD</span> <span class="op">=</span> <span class="str">&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t332" href="#t332">332</a></span><span class="t">    <span class="nam">GOCARDLESS_ACCESS_TOKEN</span> <span class="op">=</span> <span class="str">&quot;&quot;</span>  <span class="com"># a read-only token for checking payouts may come later (08); none yet</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t333" href="#t333">333</a></span><span class="t">    <span class="nam">STRIPE_SECRET_KEY</span> <span class="op">=</span> <span class="str">&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t334" href="#t334">334</a></span><span class="t">    <span class="nam">PAYPAL_ACCOUNT_EMAIL</span> <span class="op">=</span> <span class="str">&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t335" href="#t335">335</a></span><span class="t">    <span class="nam">PAYPAL_OLD_ACCOUNT_EMAILS</span> <span class="op">=</span> <span class="op">[</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t336" href="#t336">336</a></span><span class="t">    <span class="nam">DISCORD_CLIENT_ID</span> <span class="op">=</span> <span class="nam">DISCORD_CLIENT_SECRET</span> <span class="op">=</span> <span class="nam">DISCORD_BOT_TOKEN</span> <span class="op">=</span> <span class="nam">DISCORD_GUILD_ID</span> <span class="op">=</span> <span class="str">&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t337" href="#t337">337</a></span><span class="t">    <span class="nam">DISCORD_WELCOME_CHANNEL_ID</span> <span class="op">=</span> <span class="nam">DISCORD_ANNOUNCEMENT_CHANNEL_ID</span> <span class="op">=</span> <span class="str">&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t338" href="#t338">338</a></span><span class="t">    <span class="nam">MOODLE_TOKEN</span> <span class="op">=</span> <span class="str">&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t339" href="#t339">339</a></span><span class="t">    <span class="nam">OIDC_RSA_PRIVATE_KEY</span> <span class="op">=</span> <span class="str">&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t340" href="#t340">340</a></span><span class="t">    <span class="nam">OAUTH2_PROVIDER</span><span class="op">.</span><span class="nam">update</span><span class="op">(</span><span class="nam">OIDC_ENABLED</span><span class="op">=</span><span class="key">False</span><span class="op">,</span> <span class="nam">OIDC_RSA_PRIVATE_KEY</span><span class="op">=</span><span class="str">&quot;&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t341" href="#t341">341</a></span><span class="t">    <span class="nam">JOB_HEARTBEATS</span> <span class="op">=</span> <span class="nam">dict</span><span class="op">.</span><span class="nam">fromkeys</span><span class="op">(</span><span class="nam">JOB_HEARTBEATS</span><span class="op">,</span> <span class="str">&quot;&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t342" href="#t342">342</a></span><span class="t">    <span class="nam">ID_DOCUMENT_KEYS</span> <span class="op">=</span> <span class="op">[</span><span class="op">]</span>  <span class="com"># proofs of identity are never copied to the shadow site (08)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t324" href="#t324">324</a></span><span class="t"><span class="com"># The daily comparison report (apps/shadow/report_email.py): the one email the shadow site sends, to these addresses</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t325" href="#t325">325</a></span><span class="t"><span class="com"># only, through its own SMTP login (not EMAIL_HOST, which the shadow site never uses). Empty: not sent.</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t326" href="#t326">326</a></span><span class="t"><span class="nam">SHADOW_REPORT_TO</span> <span class="op">=</span> <span class="nam">env</span><span class="op">.</span><span class="nam">list</span><span class="op">(</span><span class="str">&quot;SHADOW_REPORT_TO&quot;</span><span class="op">,</span> <span class="nam">default</span><span class="op">=</span><span class="op">[</span><span class="op">]</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t327" href="#t327">327</a></span><span class="t"><span class="nam">SHADOW_REPORT_FROM</span> <span class="op">=</span> <span class="nam">env</span><span class="op">(</span><span class="str">&quot;SHADOW_REPORT_FROM&quot;</span><span class="op">,</span> <span class="nam">default</span><span class="op">=</span><span class="str">&quot;&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t328" href="#t328">328</a></span><span class="t"><span class="nam">SHADOW_REPORT_EMAIL_HOST</span> <span class="op">=</span> <span class="nam">env</span><span class="op">(</span><span class="str">&quot;SHADOW_REPORT_EMAIL_HOST&quot;</span><span class="op">,</span> <span class="nam">default</span><span class="op">=</span><span class="str">&quot;&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t329" href="#t329">329</a></span><span class="t"><span class="nam">SHADOW_REPORT_EMAIL_PORT</span> <span class="op">=</span> <span class="nam">env</span><span class="op">.</span><span class="nam">int</span><span class="op">(</span><span class="str">&quot;SHADOW_REPORT_EMAIL_PORT&quot;</span><span class="op">,</span> <span class="nam">default</span><span class="op">=</span><span class="num">587</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t330" href="#t330">330</a></span><span class="t"><span class="nam">SHADOW_REPORT_EMAIL_USER</span> <span class="op">=</span> <span class="nam">env</span><span class="op">(</span><span class="str">&quot;SHADOW_REPORT_EMAIL_USER&quot;</span><span class="op">,</span> <span class="nam">default</span><span class="op">=</span><span class="str">&quot;&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t331" href="#t331">331</a></span><span class="t"><span class="nam">SHADOW_REPORT_EMAIL_PASSWORD</span> <span class="op">=</span> <span class="nam">env</span><span class="op">(</span><span class="str">&quot;SHADOW_REPORT_EMAIL_PASSWORD&quot;</span><span class="op">,</span> <span class="nam">default</span><span class="op">=</span><span class="str">&quot;&quot;</span><span class="op">)</span>  <span class="com"># a secret</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t332" href="#t332">332</a></span><span class="t"><span class="nam">SHADOW_REPORT_EMAIL_BACKEND</span> <span class="op">=</span> <span class="str">&quot;django.core.mail.backends.smtp.EmailBackend&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t333" href="#t333">333</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t334" href="#t334">334</a></span><span class="t"><span class="com"># The shadow site sends nothing anywhere (see SHADOW_SITE above). Blanked here, last, so no environment variable can</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t335" href="#t335">335</a></span><span class="t"><span class="com"># turn a service back on; a blank setting means &quot;not configured&quot; everywhere, and the fakes are off (no DEBUG/DEMO_SITE).</span>&nbsp;</span><span class="r"></span></p>
+    <p class="par run show_par"><span class="n"><a id="t336" href="#t336">336</a></span><span class="t"><span class="key">if</span> <span class="nam">SHADOW_SITE</span><span class="op">:</span>&nbsp;</span><span class="r"><span class="annotate short">336&#x202F;&#x219B;&#x202F;337</span><span class="annotate long">line 336 didn't jump to line 337 because the condition on line 336 was never true</span></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t337" href="#t337">337</a></span><span class="t">    <span class="key">if</span> <span class="nam">DEBUG</span> <span class="key">or</span> <span class="nam">DEMO_SITE</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t338" href="#t338">338</a></span><span class="t">        <span class="key">raise</span> <span class="nam">environ</span><span class="op">.</span><span class="nam">ImproperlyConfigured</span><span class="op">(</span><span class="str">&quot;SHADOW_SITE can&#x27;t be used with DEBUG or DEMO_SITE.&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t339" href="#t339">339</a></span><span class="t">    <span class="nam">EMAIL_BACKEND</span> <span class="op">=</span> <span class="str">&quot;django.core.mail.backends.dummy.EmailBackend&quot;</span>  <span class="com"># every email is dropped</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t340" href="#t340">340</a></span><span class="t">    <span class="nam">EMAIL_HOST</span> <span class="op">=</span> <span class="nam">EMAIL_HOST_USER</span> <span class="op">=</span> <span class="nam">EMAIL_HOST_PASSWORD</span> <span class="op">=</span> <span class="str">&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t341" href="#t341">341</a></span><span class="t">    <span class="nam">GOCARDLESS_ACCESS_TOKEN</span> <span class="op">=</span> <span class="str">&quot;&quot;</span>  <span class="com"># a read-only token for checking payouts may come later (08); none yet</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t342" href="#t342">342</a></span><span class="t">    <span class="nam">STRIPE_SECRET_KEY</span> <span class="op">=</span> <span class="str">&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t343" href="#t343">343</a></span><span class="t">    <span class="nam">PAYPAL_ACCOUNT_EMAIL</span> <span class="op">=</span> <span class="str">&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t344" href="#t344">344</a></span><span class="t">    <span class="nam">PAYPAL_OLD_ACCOUNT_EMAILS</span> <span class="op">=</span> <span class="op">[</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t345" href="#t345">345</a></span><span class="t">    <span class="nam">DISCORD_CLIENT_ID</span> <span class="op">=</span> <span class="nam">DISCORD_CLIENT_SECRET</span> <span class="op">=</span> <span class="nam">DISCORD_BOT_TOKEN</span> <span class="op">=</span> <span class="nam">DISCORD_GUILD_ID</span> <span class="op">=</span> <span class="str">&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t346" href="#t346">346</a></span><span class="t">    <span class="nam">DISCORD_WELCOME_CHANNEL_ID</span> <span class="op">=</span> <span class="nam">DISCORD_ANNOUNCEMENT_CHANNEL_ID</span> <span class="op">=</span> <span class="str">&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t347" href="#t347">347</a></span><span class="t">    <span class="nam">MOODLE_TOKEN</span> <span class="op">=</span> <span class="str">&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t348" href="#t348">348</a></span><span class="t">    <span class="nam">OIDC_RSA_PRIVATE_KEY</span> <span class="op">=</span> <span class="str">&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t349" href="#t349">349</a></span><span class="t">    <span class="nam">OAUTH2_PROVIDER</span><span class="op">.</span><span class="nam">update</span><span class="op">(</span><span class="nam">OIDC_ENABLED</span><span class="op">=</span><span class="key">False</span><span class="op">,</span> <span class="nam">OIDC_RSA_PRIVATE_KEY</span><span class="op">=</span><span class="str">&quot;&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t350" href="#t350">350</a></span><span class="t">    <span class="nam">JOB_HEARTBEATS</span> <span class="op">=</span> <span class="nam">dict</span><span class="op">.</span><span class="nam">fromkeys</span><span class="op">(</span><span class="nam">JOB_HEARTBEATS</span><span class="op">,</span> <span class="str">&quot;&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t351" href="#t351">351</a></span><span class="t">    <span class="nam">ID_DOCUMENT_KEYS</span> <span class="op">=</span> <span class="op">[</span><span class="op">]</span>  <span class="com"># proofs of identity are never copied to the shadow site (08)</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -433,7 +442,7 @@
             <a class="nav" href="z_d0ad88a4c3ed4450_wsgi_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-03 22:31 +0000
+            created at 2026-12-03 22:54 +0000
         </p>
     </div>
 </footer>
