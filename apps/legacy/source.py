@@ -108,45 +108,58 @@ def _time(text):
 class XmlDumpSource:
     """
     A dump of the legacy database made with `mysqldump --xml --single-transaction --order-by-primary` (times in UTC,
-    mysqldump's default). Each table is read straight from the file when asked for, so the door log isn't all held in
-    memory at once.
+    mysqldump's default). The file is read as a stream: each row is dropped as soon as it has been read, so memory
+    stays small however big the door log grows.
     """
 
     def __init__(self, path):
         self.path = str(path)
         self.types = {}  # table -> {column: converter}
         try:
-            for _event, element in ElementTree.iterparse(self.path):
+            for _event, element, _container in self._elements():
                 if element.tag == "table_structure":
                     self.types[element.get("name")] = {
                         field.get("Field"): _converter(field.get("Type")) for field in element.iter("field")
                     }
-                    element.clear()
-                elif element.tag == "table_data":
-                    element.clear()
         except ElementTree.ParseError as error:
             raise ValueError(f"{self.path} isn't a mysqldump --xml file ({error})") from error
         if not self.types:
             raise ValueError(f"{self.path} isn't a mysqldump --xml file (no tables in it)")
 
+    def _elements(self):
+        """
+        Every finished table_structure, table_data and row element, with the table it belongs to (for a row). Each is
+        removed from the tree once the caller has looked at it, so nothing builds up.
+        """
+        parents = []
+        for event, element in ElementTree.iterparse(self.path, events=("start", "end")):
+            if event == "start":
+                parents.append(element)
+                continue
+            parents.pop()
+            if element.tag in ("table_structure", "table_data", "row"):
+                table = parents[-1].get("name") if element.tag == "row" and parents else None
+                yield event, element, table
+                if parents:
+                    parents[-1].remove(element)
+
     def _table(self, table):
         if table not in self.types:
             raise KeyError(f"The dump has no table {table!r}")
         convert = self.types[table]
-        reading = False
-        for event, element in ElementTree.iterparse(self.path, events=("start", "end")):
-            if element.tag == "table_data":
-                if event == "start":
-                    reading = element.get("name") == table
-                elif reading:
-                    return
-            elif reading and event == "end" and element.tag == "row":
+        seen = False
+        for _event, element, row_table in self._elements():
+            if element.tag == "row" and row_table == table:
+                seen = True
                 row = {}
                 for field in element.iter("field"):
                     name = field.get("name")
                     row[name] = None if field.get(NIL) == "true" else convert.get(name, str)(field.text or "")
-                element.clear()
                 yield row
+            elif element.tag == "table_data" and element.get("name") == table:
+                return
+            elif seen:
+                return
 
     def rows(self, table: str, order_by: str = "id"):
         if order_by == "id":
