@@ -529,6 +529,40 @@ inductions": admins, and the `comms` role (given it by the legacy import and by 
 who and when (`inducted_by`, `inducted_at`, new). Both steps are in the members' audit log. The policies are markdown
 files in `apps/core/policies/` (06 §6.8), copied from legacy with links to pages not built yet removed.
 
+### Legacy key holders and the online general induction course (decided 2026-12-03)
+
+Legacy never checked general inductions at the door, and many current key holders have none confirmed (107 in the
+shadow copy of 3 December). The trustees' decision:
+
+- **At cutover, every legacy key holder keeps 24-hour access.** The import (`--mark-inducted`, 08 §8.2) gives each
+  member who is a key holder in legacy an **assumed** general induction: confirmed "by the legacy import" at the time
+  of the import, marked as assumed, and logged in their audit log. Members who aren't key holders aren't marked: they
+  do the general induction like new members.
+- **Once the general induction course is on Moodle, members with an assumed induction must complete it, after a grace
+  period of N entries.**
+  - The course is an admin setting, **"general induction course"** (its Moodle course id; empty until the course
+    exists). Nothing changes while it's empty. Setting it starts the grace period for every member with an assumed
+    induction, from that day.
+  - An **entry** is a visit (5.10): a day on which the door let them in. Several taps on one day count once.
+  - N is an admin setting, **"entries allowed before the general induction course is required"** (10 to start with).
+    An admin can give a member more entries (logged).
+  - During the grace period, the member's account page shows how many entries they have left, with a link to the
+    course and **"I've finished the course, check now"**, as for equipment courses (06 §6.12).
+  - **Telling them, without emailing people who aren't around:** members who are **currently active** (a current
+    member whose fob was used within the "active" window, the vouching setting, 30 days to start with, 5.10) get a
+    notification and an email when the course is set. Everyone else hears **at their next visit**: their first entry
+    after the course is set sends the notification and email, saying how many entries they have left. Nobody else is
+    emailed. A notification also comes when 3 entries are left.
+  - When BBMS records the course as completed (the button, or the 15-minute job, which also checks members in a grace
+    period, 06 §6.12), the assumed induction becomes a real one: confirmed **"by the online course"**, at the time it
+    was completed.
+  - After N entries without the course, the door refuses them with a new reason, **`induction_course_needed`** (a 4xx
+    like the other refusals, 5.2), until it's completed; recording the completion lets them in again straight away.
+- Members whose general induction was confirmed in the usual way (by `comms`) are never affected.
+- **New members, once the course exists (proposed 2026-12-03, unless the other trustees decide otherwise, 01 §1.7):
+  both** the online course **and** the in-person induction confirmed by `comms`. Their general induction counts as
+  confirmed only when both are done.
+
 ## 5.10 Attendance, and deciding on trust and a key
 
 Added 2026-11-07. A **visit** is a calendar day (Europe/London) on which a member's fob was used: tapping in at the
