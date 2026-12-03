@@ -14,6 +14,7 @@ Everything else is counted and listed as "not imported yet".
 The report only ever shows legacy **ids** and counts, never names or email addresses, so it's safe to share.
 """
 
+import hashlib
 import io
 import json
 from collections import Counter, defaultdict
@@ -73,6 +74,21 @@ SESSION_REASONS = {
     "training": UsageSession.Reason.TRAINING,
     "testing": UsageSession.Reason.TESTING,
 }
+
+NOT_IMPORTED_YET = []
+
+
+def store_once(field, data: bytes, folder: str, suffix: str):
+    """
+    Point a file field at `data`, stored under a name made from its contents (`<folder>/<sha256><suffix>`), uploading
+    it only if that file isn't there already. Importing the same photo again (the shadow site's nightly refresh, 08
+    §8.3) stores nothing new. The name says nothing about whose file it is, and can't be guessed without the file.
+    """
+    name = f"{folder}/{hashlib.sha256(data).hexdigest()}{suffix}"
+    if not field.storage.exists(name):
+        name = field.storage.save(name, ContentFile(data))
+    field.name = name
+
 
 NOT_IMPORTED_YET = []
 NEVER_IMPORTED = ["storage_boxes", "detected_devices", "settings", "failed_jobs", "password_reminders", "migrations"]
@@ -489,8 +505,8 @@ class Importer:
             copied[kind] += 1
             if self.photos.save:
                 photo = MemberPhoto(member=member, kind=kind, uploaded_at=self.now)
-                photo.image.save("photo.png", ContentFile(found[0]), save=False)
-                photo.thumbnail.save("thumb.png", ContentFile(found[1]), save=False)
+                store_once(photo.image, found[0], "member-photos", ".png")
+                store_once(photo.thumbnail, found[1], "member-photos", ".png")
                 photo.save()
         verb = "copied" if self.photos.save else "found (dry run: not copied)"
         self.report.note(
@@ -904,7 +920,9 @@ class Importer:
                     continue
                 if self.photos.save:
                     photo = EquipmentPhoto(equipment=self.equipment[slug], position=position, uploaded_at=self.now)
-                    equipment_photos.fill(photo, *images).save()
+                    store_once(photo.image, images[0], "equipment-photos", ".jpg")
+                    store_once(photo.thumbnail, images[1], "equipment-photos", ".jpg")
+                    photo.save()
                 copied += 1
         verb = "copied" if self.photos.save else "found (dry run: not copied)"
         self.report.note(f"equipment photos {verb}: {copied} of {wanted}")
@@ -1373,7 +1391,7 @@ class Importer:
                 receipts["found"] += 1
                 if self.photos.save:
                     suffix = ".pdf" if data.startswith(b"%PDF-") else ".png" if data.startswith(b"\x89PNG") else ".jpg"
-                    expense.receipt.save(f"receipt{suffix}", ContentFile(data), save=False)
+                    store_once(expense.receipt, data, "expense-receipts", suffix)
             elif path:
                 expense.legacy_receipt = path
                 if self.photos is not None:
