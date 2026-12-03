@@ -230,6 +230,10 @@ cycles, about 8 weeks) with no unexplained differences.
 
 - For every member: status, `active`, expiry date, payment method and credit balance **match** legacy (or differences are explained).
 - For every active fob: door decision and every machine decision **match** legacy.
+- **Every device sends its own key** (found 2026-12-03). Legacy accepts any valid key on any request and takes the
+  device from the request body; the new system identifies the device by its key and refuses another device's key
+  (05). On the live data the main door and the laser have no key of their own, so they must be using another node's
+  key: give each its own (and set it on the device) before the device switch, or every tap is refused.
 - The front-door compatibility suite (`tests/door_compat/`) passes against the new system **with no expected failures**
   (`DOOR_COMPAT_STRICT=1`). It runs the real door firmware against the server.
 - A test GoCardless sandbox run: set-up → charge → confirmed → failed → mandate cancelled behaves as in 03/04.
