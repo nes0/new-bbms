@@ -343,7 +343,7 @@ body.equipment-index-page main, body.equipment-detail-page main, body.equipment-
 .equipment-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr)); gap:.9rem; }
 .equipment-card { display:flex; flex-direction:column; min-width:0; padding:1rem; border:1px solid var(--border); border-radius:15px; background:var(--bg); box-shadow:0 5px 18px #10251a0a; }
 .equipment-card__picture { display:grid; place-items:center; aspect-ratio:16/10; margin:-1rem -1rem .9rem; overflow:hidden; border-radius:15px 15px 0 0; border-bottom:1px solid var(--border); background:color-mix(in srgb,var(--accent) 7%,var(--bg)); }
-.equipment-card__picture img { display:block; width:100%; height:100%; object-fit:cover; }
+.equipment-card__picture img { display:block; width:100%; height:auto; aspect-ratio:16/10; object-fit:cover; object-position:center; }
 .equipment-card__picture .equipment-machine-icon { width:3.4rem; height:3.4rem; font-size:1.7rem; }
 .equipment-card__top { display:flex; justify-content:flex-end; align-items:center; gap:.6rem; margin-bottom:.8rem; }
 .equipment-machine-icon { display:grid; place-items:center; width:2.7rem; height:2.7rem; border-radius:12px; background:color-mix(in srgb,var(--accent) 12%,var(--bg)); color:var(--accent); font-size:1.3rem; }
