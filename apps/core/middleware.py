@@ -58,3 +58,29 @@ def shadow_site_admins_only(get_response):
         )
 
     return middleware
+
+
+def htmx_login_redirect(get_response):
+    """When a part of a page refreshes itself (htmx) after the member's session has ended, the answer is a redirect to
+    the login page, which htmx would follow and then show inside that part. Tell htmx to load the login page as the
+    whole page instead, coming back afterwards to the page that was open."""
+    from urllib.parse import urlsplit
+
+    from django.contrib.auth.views import redirect_to_login
+    from django.http import HttpResponse
+    from django.shortcuts import resolve_url
+
+    def middleware(request):
+        response = get_response(request)
+        if "HX-Request" not in request.headers or response.status_code not in (301, 302):
+            return response
+        login = resolve_url(settings.LOGIN_URL)
+        if urlsplit(response["Location"]).path != login:
+            return response
+        page = urlsplit(request.headers.get("HX-Current-URL", ""))
+        back = (page.path or "/") + (f"?{page.query}" if page.query else "")
+        answer = HttpResponse(status=204)
+        answer["HX-Redirect"] = redirect_to_login(back, login)["Location"]
+        return answer
+
+    return middleware

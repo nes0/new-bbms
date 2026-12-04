@@ -88,6 +88,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "apps.core.middleware.htmx_login_redirect",  # a part of a page that refreshes itself after logging out
     "apps.core.middleware.shadow_site_admins_only",  # does nothing unless SHADOW_SITE
     "django.contrib.messages.middleware.MessageMiddleware",
     "apps.signin.middleware.SigninMiddleware",  # banned members logged out; two-factor for the admin site (06 §6.11)

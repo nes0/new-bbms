@@ -112,9 +112,16 @@ same, so MySQL saves nothing. Django is also built and tested primarily against 
 The account page leads with the member's name, status and "member since" date. Below that, summary tiles show the
 subscription, the paid-until date and the payment method. The pages it links to share its layout.
 
-Two colour themes are available: **black and lime** (the default) and **green and peach** (the earlier look).
-A member switches between them on their home page, and the choice is kept in a cookie in their browser, not on their record.
-Adding a theme takes a block of colour variables in `site.css` and a line in `apps/core/themes.py`.
+Two colour themes are available: **black and lime** (the default) and **green and peach** (the earlier look). Each
+comes in a light and a dark version, and a member can pick light, dark (the default) or "match my device", which
+follows their phone or computer's setting the way the Django admin does. The theme menu is a button in the top bar on
+every page. The choice is kept on the member's record, so it follows them to any browser; visitors who aren't logged
+in see the default. A choice kept in a cookie by the earlier version is used until the member picks again.
+Adding a theme takes a block of colour variables in `site.css`, each written as `light-dark(<light>, <dark>)`, and a
+line in `apps/core/themes.py`.
+
+The logo is drawn in the theme's text colour through a transparent cut-out of it (`static/img/logo-ink.png`), so it
+suits every theme. An SVG of the logo can replace the PNG cut-out without other changes.
 
 **Licence:** the code is open source under the **MIT licence** (2026-11-16). The copyright holders are
 Jon Paterson, Neil Stainton and BBMS contributors.

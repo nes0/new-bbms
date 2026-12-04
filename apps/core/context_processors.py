@@ -17,6 +17,9 @@ def site(request):
     member = bool(user and is_member(user))
     return {
         "THEME": themes.current(request),
+        "THEME_MODE": themes.current_mode(request),
+        "THEMES": themes.THEMES,
+        "THEME_MODES": themes.MODES,
         "SITE_NAME": config.space_name,
         "DEMO_SITE": settings.DEMO_SITE,
         "SHADOW_SITE": settings.SHADOW_SITE,

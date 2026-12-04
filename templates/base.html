@@ -1,5 +1,5 @@
 {% load static %}<!doctype html>
-<html lang="en-GB">
+<html lang="en-GB" data-mode="{{ THEME_MODE }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,13 +11,13 @@
   <link rel="stylesheet" href="{% static 'css/member-pages.css' %}">
   <script src="{% static 'js/htmx.min.js' %}" defer></script>
 </head>
-<body class="{% block body_class %}{% endblock %}" data-theme="{{ THEME }}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+<body class="{% block body_class %}{% endblock %}" data-theme="{{ THEME }}" data-mode="{{ THEME_MODE }}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
   {% if DEMO_SITE %}<p class="demo-banner" role="note"><strong>Demo site.</strong> Everyone here is made up, payments are pretend and no emails are sent. Try anything.</p>{% endif %}
   {% if SHADOW_SITE %}<p class="demo-banner" role="note"><strong>Shadow site.</strong> A copy of the live data from last night, for checking the new system. Nothing here reaches members: no emails, payments or doors.</p>{% endif %}
   {% if user.is_authenticated %}
     <div class="portal">
       <aside class="portal-sidebar" id="portal-sidebar" aria-label="Main navigation">
-        <a class="portal-brand" href="{% url 'home' %}"><img class="logo" src="/static/img/logo.png" alt="{{ SITE_NAME }}" width="40" height="40"><span>{{ SITE_NAME }}</span></a>
+        <a class="portal-brand" href="{% url 'home' %}"><span class="logo" role="img" aria-label="{{ SITE_NAME }}"></span><span>{{ SITE_NAME }}</span></a>
         <div class="portal-nav"><nav>
           <section class="portal-nav__group" aria-label="Your space">
             <h2 class="portal-nav__label">Your space</h2>
@@ -60,6 +60,26 @@
           <button class="portal-menu" type="button" aria-controls="portal-sidebar" aria-expanded="false"><span aria-hidden="true">☰</span><span class="visually-hidden">Open navigation</span></button>
           <div class="portal-breadcrumb"><a href="{% url 'home' %}">{{ SITE_NAME }}</a><span aria-hidden="true">/</span><strong>{% block page_name %}{{ request.resolver_match.url_name|default:'Your space'|capfirst }}{% endblock %}</strong></div>
           <div class="portal-topbar__actions">
+            <details class="theme-menu">
+              <summary class="theme-menu__button" title="Theme"><span aria-hidden="true">◐</span><span class="visually-hidden">Theme</span></summary>
+              <form method="post" action="{% url 'set_theme' %}" class="theme-menu__panel">{% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <fieldset><legend>Colours</legend>
+                  {% for key, theme in THEMES.items %}
+                    <button type="submit" name="theme" value="{{ key }}" aria-pressed="{% if key == THEME %}true{% else %}false{% endif %}">
+                      <span class="theme-menu__swatch" aria-hidden="true">{% for colour in theme.1 %}<span style="background:{{ colour }}"></span>{% endfor %}</span>
+                      <span class="theme-menu__swatch" aria-hidden="true">{% for colour in theme.2 %}<span style="background:{{ colour }}"></span>{% endfor %}</span>
+                      {{ theme.0 }}
+                    </button>
+                  {% endfor %}
+                </fieldset>
+                <fieldset><legend>Mode</legend>
+                  {% for key, name in THEME_MODES.items %}
+                    <button type="submit" name="mode" value="{{ key }}" aria-pressed="{% if key == THEME_MODE %}true{% else %}false{% endif %}">{{ name }}</button>
+                  {% endfor %}
+                </fieldset>
+              </form>
+            </details>
             <a class="portal-notifications" href="{% url 'notifications:list' %}" aria-label="Notifications{% if unread_notifications %}, {{ unread_notifications }} unread{% endif %}">
               <span aria-hidden="true">♧</span>{% if unread_notifications %}<span class="portal-notifications__dot" aria-hidden="true"></span>{% endif %}
             </a>
@@ -106,7 +126,7 @@
     </script>
   {% else %}
     <header class="site-header">
-      <a class="site-name" href="{% url 'home' %}"><img class="logo" src="/static/img/logo.png" alt="{{ SITE_NAME }}" width="40" height="40"></a>
+      <a class="site-name" href="{% url 'home' %}"><span class="logo" role="img" aria-label="{{ SITE_NAME }}"></span></a>
       <nav><a href="{% url 'members:register' %}">Join</a><a href="{% url 'login' %}">Log in</a></nav>
     </header>
     {% if messages %}<ul class="messages">{% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}</ul>{% endif %}

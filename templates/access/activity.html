@@ -21,8 +21,7 @@
     <li><time datetime="{{ moment.at|date:'c' }}">{{ moment.at|time:"H:i" }}</time>
       {% include "profiles/_avatar.html" with small=True %}
       {% if card.listed %}<a href="{% url 'profiles:member' card.member.pk %}">{{ card.member.full_name }}</a>{% else %}{{ card.member.full_name }}{% endif %}
-      <span>{{ moment.what }}{% if moment.minutes %} <span class="hint">({{ moment.minutes }} min)</span>{% endif %}</span>
-      {% if moment.offline %}<span class="hint" title="The reader was offline and sent this later">· recorded offline</span>{% endif %}</li>
+      <span>{{ moment.what }}{% if moment.minutes %} <span class="hint">({{ moment.minutes }} min)</span>{% endif %}{% if moment.offline %} <span class="hint" title="The reader was offline and sent this later">· recorded offline</span>{% endif %}</span></li>
   {% endwith %}{% endfor %}
   </ul>
 {% else %}

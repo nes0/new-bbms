@@ -48,8 +48,8 @@ class CorePageTests(TestCase):
 class BrandingTests(TestCase):
     def test_every_page_has_the_logo_linking_home(self):
         response = self.client.get(reverse("home"))
-        self.assertContains(response, 'src="/static/img/logo.png"')
-        self.assertContains(response, f'href="{reverse("home")}"><img class="logo"')
+        self.assertContains(response, f'href="{reverse("home")}"><span class="logo" role="img"')
+        self.assertIn('url("../img/logo-ink.png")', open(finders.find("css/site.css")).read())
 
     def test_login_and_join_pages_have_the_backdrop_but_others_do_not(self):
         self.assertContains(self.client.get(reverse("login")), 'class="backdrop"')
@@ -62,7 +62,14 @@ class BrandingTests(TestCase):
         self.assertContains(response, 'rel="apple-touch-icon"')
 
     def test_the_logo_and_backdrop_files_are_in_the_static_folder(self):
-        for name in ("logo.png", "login-backdrop.jpg", "favicon.svg", "favicon.ico", "apple-touch-icon.png"):
+        for name in (
+            "logo.png",
+            "logo-ink.png",
+            "login-backdrop.jpg",
+            "favicon.svg",
+            "favicon.ico",
+            "apple-touch-icon.png",
+        ):
             self.assertIsNotNone(finders.find(f"img/{name}"), name)
 
 
@@ -133,33 +140,72 @@ class ThemeTests(TestCase):
         )
         self.client.force_login(self.member)
 
-    def test_black_and_lime_unless_another_theme_is_chosen(self):
+    def test_dark_black_and_lime_unless_another_is_chosen(self):
         response = self.client.get(reverse("home"))
-        self.assertContains(response, 'data-theme="night"')
+        self.assertContains(response, 'data-theme="night" data-mode="dark"')
         self.assertContains(response, 'name="theme" value="night" aria-pressed="true"')
         self.assertContains(response, 'name="theme" value="forest" aria-pressed="false"')
+        self.assertContains(response, 'name="mode" value="dark" aria-pressed="true"')
+        self.assertContains(response, 'name="mode" value="auto" aria-pressed="false"')
 
-    def test_choosing_a_theme_keeps_it_on_every_page(self):
-        response = self.client.post(reverse("set_theme"), {"theme": "forest"})
-        self.assertRedirects(response, reverse("home"))
-        cookie = response.cookies["theme"]
-        self.assertEqual(cookie.value, "forest")
-        self.assertTrue(cookie["httponly"])
-        self.assertContains(self.client.get(reverse("home")), 'name="theme" value="forest" aria-pressed="true"')
-        self.assertContains(self.client.get(reverse("resources")), 'data-theme="forest"')
+    def test_the_choice_is_kept_on_the_member_and_returns_to_the_page(self):
+        response = self.client.post(reverse("set_theme"), {"theme": "forest", "next": "/resources/"})
+        self.assertRedirects(response, "/resources/", fetch_redirect_response=False)
+        self.client.post(reverse("set_theme"), {"mode": "auto", "next": "/"})
+        self.member.refresh_from_db()
+        self.assertEqual((self.member.theme, self.member.colour_mode), ("forest", "auto"))
+        self.assertNotIn("theme", self.client.cookies)  # kept server side, so it follows them to any browser
+        self.assertContains(self.client.get(reverse("resources")), 'data-theme="forest" data-mode="auto"')
+        self.assertContains(self.client.get(reverse("home")), '<html lang="en-GB" data-mode="auto">')
 
-    def test_an_unknown_theme_is_ignored(self):
-        response = self.client.post(reverse("set_theme"), {"theme": "<script>"})
-        self.assertNotIn("theme", response.cookies)
+    def test_the_old_cookie_is_used_until_a_choice_is_saved(self):
+        self.client.cookies["theme"] = "forest"
+        self.assertContains(self.client.get(reverse("home")), 'data-theme="forest"')
+        self.client.post(reverse("set_theme"), {"mode": "light"})
+        self.member.refresh_from_db()
+        self.assertEqual((self.member.theme, self.member.colour_mode), ("forest", "light"))
+
+    def test_unknown_choices_and_other_sites_are_ignored(self):
+        response = self.client.post(
+            reverse("set_theme"), {"theme": "<script>", "mode": "neon", "next": "https://evil.example/"}
+        )
+        self.assertRedirects(response, reverse("home"), fetch_redirect_response=False)
+        self.member.refresh_from_db()
+        self.assertEqual((self.member.theme, self.member.colour_mode), ("", ""))
         self.client.cookies["theme"] = "<script>"
         self.assertContains(self.client.get(reverse("home")), 'data-theme="night"')
 
     def test_only_a_post_changes_the_theme(self):
         self.assertEqual(self.client.get(reverse("set_theme")).status_code, 405)
 
-    def test_every_theme_has_its_colours_in_the_stylesheet(self):
+    def test_visitors_get_the_default(self):
+        self.client.logout()
+        self.assertContains(self.client.get(reverse("login")), 'data-theme="night" data-mode="dark"')
+
+    def test_every_theme_has_light_and_dark_colours_in_the_stylesheet(self):
         from apps.core import themes
 
         css = open(finders.find("css/site.css")).read()
         for key in themes.THEMES:
-            self.assertIn(f'body[data-theme="{key}"] {{', css)
+            block = css[css.index(f'body[data-theme="{key}"] {{') :]
+            block = block[: block.index("}")]
+            for line in block.split(";"):
+                if ":" in line and "--" in line:
+                    self.assertIn("light-dark(", line, f"{key}: {line.strip()}")
+        for mode in themes.MODES:
+            self.assertIn(f'[data-mode="{mode}"] {{ color-scheme:', css)
+
+
+class HtmxLoginTests(TestCase):
+    def test_a_part_of_a_page_that_refreshes_after_logging_out_sends_the_whole_page_to_log_in(self):
+        response = self.client.get(
+            reverse("access:in-now"),
+            headers={"HX-Request": "true", "HX-Current-URL": "https://bbms.example.com/activity/?date=2026-12-04"},
+        )
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(response["HX-Redirect"], f"{reverse('login')}?next=/activity/%3Fdate%3D2026-12-04")
+
+    def test_ordinary_requests_are_still_redirected(self):
+        response = self.client.get(reverse("access:in-now"))
+        self.assertEqual(response.status_code, 302)
+        self.assertNotIn("HX-Redirect", response)

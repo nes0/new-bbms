@@ -96,6 +96,9 @@ class Member(AbstractBaseUser, PermissionsMixin):
     )
     induction_course_told_at = models.DateTimeField(null=True, blank=True, editable=False)
     induction_course_warned_at = models.DateTimeField(null=True, blank=True, editable=False)
+    # The portal's look, chosen from the theme menu in the top bar (apps/core/themes.py). Blank: the default.
+    theme = models.CharField(max_length=20, blank=True, editable=False)
+    colour_mode = models.CharField(max_length=10, blank=True, editable=False)
     rules_agreed_at = models.DateTimeField(null=True, blank=True)
     # Whole pounds in the legacy system; pence here (02 §2.2). The minimums are settings (02 §2.8).
     monthly_subscription_pence = models.PositiveIntegerField(null=True, blank=True)

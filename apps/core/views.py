@@ -19,9 +19,6 @@ def home(request):
         in_space = activity.count()
     context = {"in_space": in_space}
     if request.user.is_authenticated:
-        from . import themes
-
-        context["themes"] = themes.THEMES
         current_photo = MemberPhoto.objects.filter(member=request.user, kind=MemberPhoto.Kind.CURRENT).exists()
         visits = attendance.attendance(request.user)
         context.update(
@@ -104,18 +101,37 @@ def feedback(request):
 
 
 def set_theme(request):
-    """The theme switch on the member home page: remember the chosen theme in a cookie for a year, then go back home."""
+    """The theme menu in the top bar: keep the chosen theme or mode on the member's record, then go back to the page
+    they were on."""
     from django.http import HttpResponseNotAllowed
     from django.shortcuts import redirect
+    from django.utils.http import url_has_allowed_host_and_scheme
 
     from . import themes
 
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
-    response = redirect("home")
+    back = request.POST.get("next", "")
+    if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        back = "home"
+    response = redirect(back)
+    if not request.user.is_authenticated:
+        return response
+    member = request.user
+    changed = []
     theme = request.POST.get("theme", "")
     if theme in themes.THEMES:
-        response.set_cookie(
-            themes.COOKIE, theme, max_age=365 * 24 * 3600, secure=request.is_secure(), httponly=True, samesite="Lax"
-        )
+        member.theme = theme
+        changed.append("theme")
+    mode = request.POST.get("mode", "")
+    if mode in themes.MODES:
+        if not member.theme:  # keep whatever theme they see now (perhaps from the old cookie)
+            member.theme = themes.current(request)
+            changed.append("theme")
+        member.colour_mode = mode
+        changed.append("colour_mode")
+    if changed:
+        member.save(update_fields=changed)
+        if themes.COOKIE in request.COOKIES:
+            response.delete_cookie(themes.COOKIE)
     return response

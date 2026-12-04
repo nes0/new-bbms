@@ -2,8 +2,15 @@
 (function () {
   if (typeof Chart === "undefined") return; // the table still shows the figures
   const rows = JSON.parse(document.getElementById("trend-data").textContent);
-  const css = getComputedStyle(document.querySelector(".viz-root"));
-  const v = (name) => css.getPropertyValue(name).trim();
+  // The colours are written as light-dark(...) for the chosen mode, so let the browser work each one out.
+  const root = document.querySelector(".viz-root");
+  const probe = document.createElement("span");
+  probe.hidden = true;
+  root.appendChild(probe);
+  const v = (name) => {
+    probe.style.color = `var(${name})`;
+    return getComputedStyle(probe).color;
+  };
   const labels = rows.map((r) => r.label);
   Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
   Chart.defaults.color = v("--viz-text-secondary");

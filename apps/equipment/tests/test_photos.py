@@ -63,6 +63,16 @@ class EquipmentPhotoTests(TestCase):
         self.assertEqual((response.status_code, response["Content-Type"]), (200, "image/jpeg"))
         self.assertEqual(self.client.get(reverse("equipment:photo", args=["laser", photo.pk, "big"])).status_code, 404)
 
+    def test_the_equipment_list_shows_each_machines_first_photo(self):
+        first = photos.add(self.laser, made_up_photo())
+        photos.add(self.laser, made_up_photo())
+        self.client.force_login(member())
+        page = self.client.get(reverse("equipment:index"))
+        self.assertContains(page, reverse("equipment:photo", args=["laser", first.pk, "thumb"]), count=1)
+        first.delete()
+        EquipmentPhoto.objects.all().delete()
+        self.assertContains(self.client.get(reverse("equipment:index")), 'class="equipment-machine-icon">⚙')
+
     def test_only_members_see_the_photos(self):
         photo = photos.add(self.laser, made_up_photo())
         url = reverse("equipment:photo", args=["laser", photo.pk, "full"])

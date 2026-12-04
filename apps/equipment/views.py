@@ -43,7 +43,8 @@ def index(request):
     if (response := _members_only(request)) is not None:
         return response
     member = request.user
-    rows = [(machine, pages.training_state(member, machine)) for machine in pages.visible_equipment()]
+    machines = pages.visible_equipment().prefetch_related("photos")  # the first photo is each card's picture
+    rows = [(machine, pages.training_state(member, machine)) for machine in machines]
     context = {
         "needs_training": [row for row in rows if row[0].requires_induction],
         "open_to_all": [row for row in rows if not row[0].requires_induction],

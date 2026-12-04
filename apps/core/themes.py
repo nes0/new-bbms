@@ -1,19 +1,40 @@
-"""The portal's colour themes. A member picks one on their home page; the choice is kept in a cookie in their browser.
+"""The portal's colour themes. A member picks a theme and a mode (light, dark, or matching their device) from the theme
+menu in the top bar; the choice is kept on their member record, so it follows them to any browser.
 
-Each theme is a set of colour variables in static/css/site.css (`body[data-theme="<key>"]`). To add one, add its
-variables there and a line here.
+Each theme is a set of colour variables in static/css/site.css (`body[data-theme="<key>"]`), every one written as
+`light-dark(<light>, <dark>)`; the mode picks which half applies. To add a theme, add its variables there and a line
+here. Visitors who aren't logged in get the defaults.
 """
 
-COOKIE = "theme"
+COOKIE = "theme"  # where the choice was kept before it moved to the member record: read once, then forgotten
 DEFAULT = "night"
+DEFAULT_MODE = "dark"
 
-# key: (name, colours for the swatch on the switch)
+# key: (name, colours for the swatch: dark first, then light)
 THEMES = {
-    "night": ("Black and lime", ("#151a19", "#c3ed52")),
-    "forest": ("Green and peach", ("#19251f", "#91c6a4", "#f0b48a")),
+    "night": ("Black and lime", ("#151a19", "#c3ed52"), ("#f3f5ef", "#4d7c0f")),
+    "forest": ("Green and peach", ("#19251f", "#91c6a4", "#f0b48a"), ("#f5f7f3", "#24684a", "#a85520")),
+}
+
+MODES = {
+    "light": "Light",
+    "dark": "Dark",
+    "auto": "Match my device",
 }
 
 
+def _member(request):
+    user = getattr(request, "user", None)
+    return user if user is not None and user.is_authenticated else None
+
+
 def current(request) -> str:
-    theme = request.COOKIES.get(COOKIE, "")
+    member = _member(request)
+    theme = member.theme if member is not None and member.theme else request.COOKIES.get(COOKIE, "")
     return theme if theme in THEMES else DEFAULT
+
+
+def current_mode(request) -> str:
+    member = _member(request)
+    mode = member.colour_mode if member is not None else ""
+    return mode if mode in MODES else DEFAULT_MODE
