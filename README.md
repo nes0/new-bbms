@@ -29,9 +29,10 @@
 | apps/core/admin.py                                              |       14 |        1 |        0 |        0 |     93% |        16 |
 | apps/core/checks.py                                             |       14 |        0 |        8 |        1 |     95% |   27-\>38 |
 | apps/core/management/commands/seed\_demo.py                     |      249 |        1 |       90 |        3 |     99% |414, 542-\>545, 790-\>793 |
+| apps/core/middleware.py                                         |       39 |        1 |       10 |        1 |     96% |        79 |
 | apps/core/models.py                                             |       12 |        1 |        0 |        0 |     92% |        20 |
 | apps/core/policies.py                                           |       13 |        1 |        2 |        1 |     87% |        20 |
-| apps/core/views.py                                              |       75 |        2 |       16 |        0 |     98% |     46-47 |
+| apps/core/views.py                                              |       93 |        3 |       28 |        1 |     97% |43-44, 119 |
 | apps/discord/admin.py                                           |       15 |        3 |        2 |        0 |     82% |     17-19 |
 | apps/discord/checks.py                                          |        8 |        1 |        2 |        1 |     80% |        11 |
 | apps/discord/client.py                                          |      197 |       25 |       44 |        9 |     84% |93, 128-129, 131-132, 135-139, 187, 225-229, 233-234, 258, 292-\>294, 297-\>299, 304-308, 319, 325 |
@@ -47,7 +48,7 @@
 | apps/equipment/pages.py                                         |      152 |        2 |       66 |        3 |     98% |145, 215-\>224, 271 |
 | apps/equipment/photos.py                                        |       45 |        4 |        8 |        4 |     85% |38, 42, 44, 48, 64-\>67 |
 | apps/equipment/rules.py                                         |      193 |        6 |       72 |        6 |     95% |159, 208, 210, 218, 223, 266 |
-| apps/equipment/views.py                                         |      106 |        1 |       24 |        1 |     98% |       134 |
+| apps/equipment/views.py                                         |      107 |        1 |       24 |        1 |     98% |       135 |
 | apps/expenses/claims.py                                         |      115 |        2 |       26 |        3 |     96% |88, 99, 158-\>exit |
 | apps/expenses/views.py                                          |      105 |        3 |       24 |        3 |     95% |46, 124, 148 |
 | apps/finance/management/commands/import\_payouts.py             |       34 |       10 |       12 |        4 |     61% |36-39, 42-45, 49, 51 |
@@ -76,7 +77,7 @@
 | apps/members/hashers.py                                         |       31 |        7 |        0 |        0 |     77% |32, 36-37, 53-54, 58, 61 |
 | apps/members/induction\_course.py                               |       96 |        3 |       22 |        3 |     95% |102, 146, 163 |
 | apps/members/management/commands/rotate\_id\_document\_key.py   |       12 |        1 |        2 |        1 |     86% |        17 |
-| apps/members/models.py                                          |      262 |        6 |       10 |        1 |     97% |23, 293, 429, 453, 469, 483 |
+| apps/members/models.py                                          |      264 |        6 |       10 |        1 |     97% |23, 296, 432, 456, 472, 486 |
 | apps/members/test\_induction.py                                 |      245 |        1 |       32 |        1 |     99% |       203 |
 | apps/moodle/checks.py                                           |       17 |        2 |        6 |        0 |     91% |     29-30 |
 | apps/moodle/client.py                                           |       98 |        2 |       14 |        1 |     97% |  137, 144 |
@@ -123,11 +124,11 @@
 | apps/vouching/models.py                                         |       39 |        3 |        0 |        0 |     92% |35, 57, 68 |
 | apps/vouching/vouching.py                                       |      115 |        1 |       34 |        1 |     99% |       101 |
 | bbms/asgi.py                                                    |        4 |        4 |        0 |        0 |      0% |     10-16 |
-| bbms/settings.py                                                |      122 |       18 |       10 |        4 |     82% |46, 158, 217, 337-351 |
+| bbms/settings.py                                                |      122 |       18 |       10 |        4 |     82% |46, 159, 218, 338-352 |
 | bbms/wsgi.py                                                    |        4 |        4 |        0 |        0 |      0% |     10-16 |
-| **TOTAL**                                                       | **16417** |  **862** | **3660** |  **414** | **93%** |           |
+| **TOTAL**                                                       | **16466** |  **864** | **3676** |  **416** | **93%** |           |
 
-153 files skipped due to complete coverage.
+152 files skipped due to complete coverage.
 
 
 ## Setup coverage badge
