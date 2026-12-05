@@ -15,7 +15,7 @@
 | `roles`, `role_user` | Roles/groups | As is. |
 | `key_fobs` | Fobs | **Normalise tag ids** (strip/add `BB` prefix consistently) so exact matching works; check for collisions. |
 | `payments` | Ledger | `amount`, `fee` → pence (round half-up, then **reconcile totals per member and per reason** against legacy). |
-| `subscription_charge` | Charges | As is. |
+| `subscription_charge` | Charges | As is; the amount is whole pounds in legacy, kept in pence. |
 | `cash_balance` | (not stored) | Credit is calculated from the ledger. Check that the calculated balance equals legacy `cash_balance` for **every** member before cutover, and investigate any difference. |
 | `inductions`, `equipment`, `equipment_log`, `access_log` | Same (legacy main-door 402 "Not a keyholder" entries become **check-ins**, giving historical attendance; 05 §5.2) | Equipment photos copied (with `--photos-from`) and money fields converted. Consider archiving old logs (retention ❓). |
 | `storage_boxes` | (not migrated) | Boxes are no longer tracked individually. |

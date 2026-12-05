@@ -402,7 +402,7 @@ class Importer:
             if status not in CHARGE_STATUSES:
                 report.skip(table, f"unknown status {status!r}", row["id"])
                 continue
-            amount = int(row.get("amount") or 0)
+            amount = pence(row.get("amount"))  # legacy keeps charge amounts in whole pounds
             batch.append(
                 Charge(
                     member=member,
@@ -1143,6 +1143,7 @@ class Importer:
         report.imported[table] += len(batch)
 
         self._link_induction_payments()
+        self._fail_attempted_charges()
         if consumables:
             report.note(
                 "payments for other services, imported as consumables: "
@@ -1163,6 +1164,21 @@ class Importer:
         if negative_fees:
             report.note(f"{negative_fees} payment(s) had a negative fee, imported as no fee")
         self._check_credit()
+
+    def _fail_attempted_charges(self):
+        """A due charge whose payment failed or was cancelled, with no other payment on its way: legacy doesn't try
+        again (a Direct Debit retried by hand costs a bank charge), and in the new system such a charge is failed, for
+        the member to pay another way (03 §3.3, 3.6). Left as due, the first night's billing would take it again."""
+        tried = Charge.objects.filter(
+            status=Charge.Status.DUE,
+            legacy_id__isnull=False,
+            payments__status__in=(Payment.Status.FAILED, Payment.Status.CANCELLED),
+        ).exclude(payments__status__in=(Payment.Status.PENDING, Payment.Status.PAID))
+        count = Charge.objects.filter(pk__in=list(tried.values_list("pk", flat=True))).update(
+            status=Charge.Status.FAILED
+        )
+        if count:
+            self.report.note(f"{count} due charge(s) whose payment had failed or was cancelled imported as failed")
 
     def _link_induction_payments(self):
         payments = dict(Payment.objects.filter(legacy_id__isnull=False).values_list("legacy_id", "pk"))

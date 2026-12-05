@@ -96,7 +96,7 @@ class CompareTests(TestCase):
         sam_fob = KeyFob.objects.create(member=sam, tag_id="700012D68734")
         t = NOW - timedelta(hours=3)
         self.legacy_tap(kim, kim_fob, t)  # both let Kim in
-        self.mirror(t + timedelta(seconds=2), TAG, 200)
+        self.mirror(t + timedelta(seconds=2), TAG, 201)  # the door API answers 201 when it opens
         self.legacy_tap(sam, sam_fob, t + timedelta(minutes=5), AccessEvent.Kind.CHECK_IN, "not_keyholder")
         self.mirror(t + timedelta(minutes=5, seconds=1), "700012D68734", 200)  # the shadow would let Sam in
         self.legacy_tap(kim, kim_fob, t + timedelta(hours=1))  # no copy reached the shadow

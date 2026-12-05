@@ -47,7 +47,7 @@ def _section(title, matched, rows, notes=(), differences=None):
 
 
 def _shadow_answer(request):
-    if request.status == 200:
+    if 200 <= request.status < 300:  # the door API opens with a 201
         return "allowed", ""
     try:
         body = json.loads(request.response_body or "{}")

@@ -172,7 +172,7 @@ def legacy_tables():
                 user_id=1,
                 charge_date=datetime(2025, 3, 1),
                 payment_date=datetime(2025, 3, 4),
-                amount=2500,
+                amount=25,  # whole pounds in legacy
                 status="paid",
                 created_at=T,
             ),
@@ -196,6 +196,9 @@ def legacy_tables():
             ),
             dict(id=4, user_id=99, charge_date=datetime(2025, 4, 1), amount=0, status="due", created_at=T),
             dict(id=5, user_id=3, charge_date=datetime(2025, 4, 1), amount=0, status="weird", created_at=T),
+            # due, and its Direct Debit was cancelled: legacy won't try again, so it becomes failed
+            dict(id=6, user_id=2, charge_date=datetime(2025, 4, 1), amount=20, status="due", created_at=T),
+            dict(id=7, user_id=3, charge_date=datetime(2025, 5, 1), amount=20, status="due", created_at=T),  # stays due
         ],
         "profile_data": [
             dict(
@@ -355,6 +358,7 @@ def legacy_tables():
             payment(108, 42, "balance", "cash", 1.0),
             payment(109, 2, "balance", "gocardless-variable", 9.0, status="weird"),
             payment(110, 2, "balance", "cash", 0.125),  # rounds half up to 13p
+            payment(111, 2, "subscription", "gocardless-variable", 20.0, ref="6", status="cancelled"),
         ],
         "equipment_log": [
             # billed hour on the laser
@@ -493,6 +497,9 @@ class ImportTests(TestCase):
         self.assertIn("a second charge for the same member and date: 1 (legacy ids 3)", self.output)
         self.assertIn("no such member: 1 (legacy ids 4)", self.output)
         self.assertIn("unknown status 'weird': 1 (legacy ids 5)", self.output)
+        failed, due = Charge.objects.get(legacy_id=6), Charge.objects.get(legacy_id=7)
+        self.assertEqual((failed.status, failed.amount_pence, due.status), ("failed", 2000, "due"))
+        self.assertIn("1 due charge(s) whose payment had failed or was cancelled imported as failed", self.output)
 
     def test_duplicate_emails_are_skipped_and_reported(self):
         self.assertFalse(Member.objects.filter(legacy_id=4).exists())
