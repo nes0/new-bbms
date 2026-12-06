@@ -43,7 +43,7 @@ PayPal account:
 | Group | Members | Paying now | Before cutover |
 |---|---|---|---|
 | Old-style GoCardless subscription, payment method `gocardless` | 3 | Monthly, through the old subscription | Set up a variable Direct Debit, **then** cancel the old subscription (cancelling first leaves a month unpaid). |
-| Old-style GoCardless subscription, payment method `balance` | 2 | Monthly, through the old subscription (reason `subscription`); nothing taken from credit, so not paying twice today | The same, then set their payment method to Direct Debit. Otherwise the new system takes the subscription from credit as well as GoCardless. |
+| Old-style GoCardless subscription, payment method `balance` | 2 | Monthly, through the old subscription (reason `subscription`). That payment doesn't add to credit, so legacy's billing finds too little credit and takes the subscription again from their variable Direct Debit (the backup): **they pay twice a month** (found 2026-12-06 in the shadow's copy; one since 2018) | The same, then set their payment method to Direct Debit. The trustees check the double payments with GoCardless and refund them. |
 | PayPal | 5 | Monthly (3–5 PayPal payments a month over the last year) | The space moves to a **new PayPal account** at cutover (04 §4.4), so after cutover each one subscribes again from their BBMS payment page (to the new account), **then** cancels the old subscription at PayPal. Until they have, their old-account payments are recorded if the old account is in `PAYPAL_OLD_ACCOUNT_EMAILS` and its IPN URL points at the new BBMS; check each one's PayPal email is on their account so those payments match. |
 
 50 members who have left are still marked `paypal`; they need nothing (a payment from one would go to their credit
@@ -228,7 +228,12 @@ own SMTP login, with the counts and first differences and a link to the full rep
   The shadow's billing jobs note their effects before the dry run is rolled back (`apps/shadow/capture.py`).
 - **Members:** changes to status, paid-until date and payment method the shadow predicted, against legacy's.
 - **Credit:** each member's balance from the ledger against legacy's cached balance.
-- **GoCardless events:** not compared yet (the webhooks aren't sent to the shadow).
+- **GoCardless and PayPal events** (added 2026-12-06): the live server also copies GoCardless's webhooks and PayPal's
+  notifications (IPN) to the shadow. The shadow handles each as the new system would, as a dry run like its billing
+  jobs (`apps/shadow/rehearse.py`): what it would have changed goes into the payments and members sections, so a
+  Direct Debit confirmed during the day no longer shows as "legacy only". Listed here: events the new system wouldn't
+  act on (an old-style subscription's payment, a mandate no member has) or couldn't handle. PayPal notifications are
+  checked with PayPal first, as on the live site; that check is all the shadow sends.
 
 Expected noise to explain rather than fix: the shadow's copy is from the morning before, so changes made in legacy
 during the day show as legacy only; legacy's jobs run on UTC and the shadow's on London time; the shadow makes charges

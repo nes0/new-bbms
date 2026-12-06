@@ -34,6 +34,12 @@ envs:
   - { key: SHADOW_DUMPS_SECRET, value: "<secret:SHADOW_DUMPS_SECRET>", type: SECRET }
   - { key: SHADOW_DUMP_CERT, value: "<secret:SHADOW_DUMP_CERT>" }
   - { key: SHADOW_DUMP_PRIVATE_KEY, value: "<secret:SHADOW_DUMP_PRIVATE_KEY>", type: SECRET }
+  # The payment providers' webhooks copied from the live server (08 §8.3): legacy's webhook secret (its
+  # NEW_GOCARDLESS_WEBHOOK_SECRET), so GoCardless's signature checks out; and the space's PayPal account, accepted
+  # for its notifications only (bbms/settings.py), which are checked with live PayPal.
+  - { key: GOCARDLESS_WEBHOOK_SECRET, value: "<secret:GOCARDLESS_WEBHOOK_SECRET>", type: SECRET }
+  - { key: PAYPAL_ACCOUNT_EMAIL, value: "<secret:PAYPAL_ACCOUNT_EMAIL>" }
+  - { key: PAYPAL_SANDBOX, value: "False" }
   # The daily comparison report's email: the only email the shadow site sends (apps/shadow/report_email.py).
   - { key: SHADOW_REPORT_TO, value: "<secret:SHADOW_REPORT_TO>", type: SECRET }
   - { key: SHADOW_REPORT_FROM, value: "<secret:SHADOW_REPORT_FROM>" }

@@ -295,7 +295,7 @@ def paypal_cancelled(request):
 @require_POST
 def paypal_notification(request):
     """PayPal's IPN (04 §4.4). Checked with PayPal before anything is stored."""
-    if not paypal.available():
+    if not paypal.accepted_accounts():  # PayPal isn't set up (the shadow site only accepts, 08 §8.3)
         return HttpResponse(status=403)
     raw = request.body
     try:
@@ -305,8 +305,15 @@ def paypal_notification(request):
     if not genuine:
         logger.warning("PayPal notification refused: PayPal didn't confirm it")
         return HttpResponse(status=400)
-    if paypal_ipn.store(paypal.parse(raw)):
-        paypal_ipn.process_pending()
+    from apps.shadow.rehearse import paypal_notification as describe
+    from apps.shadow.rehearse import rehearse
+
+    with rehearse("paypal_ipn") as noted:  # on the shadow site, a dry run (08 §8.3)
+        notification = paypal_ipn.store(paypal.parse(raw))
+        if notification is not None:
+            paypal_ipn.process_pending()
+        if noted is not None:
+            noted.extend(describe(notification))
     return HttpResponse(status=200)
 
 

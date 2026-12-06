@@ -593,8 +593,8 @@ mailbox and anonymised data, so volunteers can try everything with fake money:
 
 **Built 2026-12-03** (spec 08 §8.3, layer 3): the app `bbms-shadow` at https://bbms-shadow-7rfok.ondigitalocean.app
 (spec: [`.do/shadow.yaml`](../.do/shadow.yaml); database and user `shadow` in the `bbms-nonprod` cluster),
-with a nightly copy of the **live** legacy data, and a copy of the devices' requests (layer 4, below). 🚧 Not built
-yet: comparing GoCardless events. The **daily comparison report** is made at each refresh; admins read it at
+with a nightly copy of the **live** legacy data, and a copy of the devices' requests and of GoCardless's and PayPal's
+webhooks (layer 4, below). The **daily comparison report** is made at each refresh; admins read it at
 `/shadow/reports/` on the shadow site (spec 08 §8.3). It's also **emailed** to the addresses in `SHADOW_REPORT_TO`,
 the only email the shadow site sends, through its own SMTP login: `SHADOW_REPORT_FROM`, `SHADOW_REPORT_EMAIL_HOST`
 (legacy uses Mailgun: `smtp.mailgun.org`, or `smtp.eu.mailgun.org` for an EU account), `SHADOW_REPORT_EMAIL_PORT`
@@ -608,7 +608,9 @@ can be revoked without touching anything else. Until they're set, nothing is ema
   environment says**. The billing jobs always run as dry runs. It refuses to start with `DEBUG` or `DEMO_SITE`.
 - Only admins (members who may use the admin site) can see its pages; everyone else is sent to log in or refused.
   Open to all: logging in, and the paths the live server will mirror to it (`/acs/`, `/api/devices/`,
-  `/gocardless/webhook`), whose answers nobody sees. Every page has a yellow "Shadow site" banner.
+  `/gocardless/webhook`, `/paypal-ipn`), whose answers nobody sees. The webhooks are handled as dry runs, like the
+  billing jobs; the space's PayPal account is only accepted, never offered, and checking a notification with PayPal
+  is all the shadow sends. Every page has a yellow "Shadow site" banner.
 - No proofs of identity are copied (legacy has none). Members' and equipment photos and expense receipts are copied
   from legacy's public S3 folder (`SHADOW_PHOTOS_FROM`) into the private bucket `bbms-shadow-files`. Copied files are
   named by their contents, so the nightly refresh uploads only new or changed ones (photos legacy deletes stay in the
@@ -661,8 +663,13 @@ chmod 600 my.cnf cert.pem upload.env
 echo '30 6 * * * root /etc/bbms-shadow/dump_legacy.sh >> /var/log/bbms-shadow-dump.log 2>&1' > /etc/cron.d/bbms-shadow
 ```
 
-**Mirroring the devices' requests** (layer 4). nginx on the live server sends a copy of every `/acs/...` request
-(with its body) to the shadow site and throws the shadow's answer away; the live site still answers every device.
+**Mirroring the devices' requests and the webhooks** (layer 4). nginx on the live server sends a copy of every
+`/acs/...` request, and of GoCardless's webhooks (`/gocardless/webhook`) and PayPal's notifications (`/paypal-ipn`),
+with its body and headers, to the shadow site and throws the shadow's answer away; the live site still answers every
+one. For the webhooks the shadow needs, in `shadow.env`: `GOCARDLESS_WEBHOOK_SECRET`, the same value as legacy's
+`NEW_GOCARDLESS_WEBHOOK_SECRET` (in its `.env`), so GoCardless's signature checks out; and `PAYPAL_ACCOUNT_EMAIL`,
+the account legacy's PayPal buttons pay. Then apply the spec. Until the secret is set the shadow refuses the
+GoCardless copies (403), which harms nothing.
 The snippet is [`tools/shadow/nginx-shadow-mirror.conf`](../tools/shadow/nginx-shadow-mirror.conf), installed into
 Forge's per-site include folder, so Forge's own site file isn't edited. As root on the live server:
 

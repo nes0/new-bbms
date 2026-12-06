@@ -95,8 +95,13 @@ def webhook(request):
         events = json.loads(request.body)["events"]
     except (ValueError, KeyError, TypeError):
         return HttpResponse(status=400)
-    stored = store_events(events)
-    process_pending()
+    from apps.shadow.rehearse import gocardless_events, rehearse
+
+    with rehearse("gocardless_webhook") as noted:  # on the shadow site, a dry run (08 §8.3)
+        stored = store_events(events)
+        process_pending()
+        if noted is not None:
+            noted.extend(gocardless_events([e.get("id") for e in events]))
     logger.info("GoCardless webhook: %s events, %s new", len(events), stored)
     return HttpResponse(status=204)
 

@@ -258,7 +258,7 @@ DISCORD_ANNOUNCEMENT_CHANNEL_ID = env("DISCORD_ANNOUNCEMENT_CHANNEL_ID", default
 # payments are still recorded, but members are never asked to pay them.
 PAYPAL_ACCOUNT_EMAIL = env("PAYPAL_ACCOUNT_EMAIL", default="")
 PAYPAL_OLD_ACCOUNT_EMAILS = env.list("PAYPAL_OLD_ACCOUNT_EMAILS", default=[])
-PAYPAL_SANDBOX = env.bool("PAYPAL_SANDBOX", default=True)  # False only on the live site
+PAYPAL_SANDBOX = env.bool("PAYPAL_SANDBOX", default=True)  # False only on the live and shadow sites
 
 # Moodle (spec 06 §6.12). Its address is an admin setting. The web-service token lets BBMS ask Moodle whether a member
 # has finished a course (a dedicated Moodle account with the least rights needed). Without it, development and tests use
@@ -341,8 +341,10 @@ if SHADOW_SITE:
     EMAIL_HOST = EMAIL_HOST_USER = EMAIL_HOST_PASSWORD = ""
     GOCARDLESS_ACCESS_TOKEN = ""  # a read-only token for checking payouts may come later (08); none yet
     STRIPE_SECRET_KEY = ""
+    # The space's PayPal accounts are only accepted, for the notifications the live server copies here (08 §8.3);
+    # checking one with PayPal is all that's sent. With no current account, no page offers PayPal.
+    PAYPAL_OLD_ACCOUNT_EMAILS = [e for e in (PAYPAL_ACCOUNT_EMAIL, *PAYPAL_OLD_ACCOUNT_EMAILS) if e.strip()]
     PAYPAL_ACCOUNT_EMAIL = ""
-    PAYPAL_OLD_ACCOUNT_EMAILS = []
     DISCORD_CLIENT_ID = DISCORD_CLIENT_SECRET = DISCORD_BOT_TOKEN = DISCORD_GUILD_ID = ""
     DISCORD_WELCOME_CHANNEL_ID = DISCORD_ANNOUNCEMENT_CHANNEL_ID = ""
     MOODLE_TOKEN = ""

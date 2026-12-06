@@ -26,7 +26,7 @@ def health_check(get_response):
 
 
 # Open to anyone on the shadow site: logging in, static files, and what the live server mirrors to it (the devices'
-# requests and GoCardless's webhooks, 08 §8.3 layer 4), whose answers nobody sees.
+# requests, and GoCardless's and PayPal's webhooks, 08 §8.3 layer 4), whose answers nobody sees.
 SHADOW_OPEN_PATHS = (
     "/static/",
     "/accounts/login/",
@@ -36,6 +36,7 @@ SHADOW_OPEN_PATHS = (
     "/acs/",
     "/api/devices/",
     "/gocardless/webhook",
+    "/paypal-ipn",
 )
 
 

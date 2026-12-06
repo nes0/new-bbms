@@ -1,4 +1,5 @@
-"""On the shadow site, record every device request and the shadow's answer (spec 08 §8.3, layer 4)."""
+"""On the shadow site, record every device request and payment provider webhook, and the shadow's answer (spec 08
+§8.3, layer 4)."""
 
 import json
 import logging
@@ -11,6 +12,7 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 DEVICE_PATHS = ("/acs/", "/api/devices/")
+WEBHOOK_PATHS = ("/gocardless/webhook", "/paypal-ipn")
 MAX_BODY = 4000  # characters kept of each request and answer
 STATUS_PATH = re.compile(r"^/acs/status/([^/?]+)")
 
@@ -33,10 +35,10 @@ def _tag(path: str, body: bytes) -> str:
 
 
 def record_device_requests(get_response):
-    """Does nothing except on the shadow site, and only for the device API's paths."""
+    """Does nothing except on the shadow site, and only for the device API's and the webhooks' paths."""
 
     def middleware(request):
-        if not (settings.SHADOW_SITE and request.path.startswith(DEVICE_PATHS)):
+        if not (settings.SHADOW_SITE and request.path.startswith(DEVICE_PATHS + WEBHOOK_PATHS)):
             return get_response(request)
         body = request.body  # read now (Django keeps it), so the view can still read it
         started = time.monotonic()

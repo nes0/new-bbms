@@ -6,11 +6,12 @@ day (its answers to the mirrored device requests, and what its dry-run billing j
 and the fresh copy of the live data shows what legacy actually did. Members are named by their legacy id.
 
 Sections: door and machine decisions; subscription payments; members' status, paid-until date and payment method;
-credit. Every difference is listed, so it can be fixed or explained.
+credit; GoCardless's and PayPal's events. Every difference is listed, so it can be fixed or explained. The payments
+and members sections include what the copied webhooks would have changed (apps/shadow/rehearse.py).
 """
 
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import timedelta
 
 from apps.shadow.capture import MEMBER_FIELDS, member_key
@@ -184,8 +185,9 @@ def payments(runs, since, until):
                 "legacy": ", ".join(f"£{a / 100:.2f} ({s})" for a, s in theirs) or "nothing",
             }
         )
-    notes = [f"{len(runs)} dry-run billing job run(s) on the shadow in this period"]
-    if not runs:
+    billing_runs = [run for run in runs if run.job not in WEBHOOK_JOBS]
+    notes = [f"{len(billing_runs)} dry-run billing job run(s) on the shadow in this period"]
+    if not billing_runs:
         notes.append("No shadow billing runs in this period: every legacy payment shows as a difference.")
     return _section("Subscription payments", agree, rows, notes)
 
@@ -232,6 +234,45 @@ def members(runs, before):
     return _section("Members: status, paid-until date, payment method", agree, rows, notes)
 
 
+# -- Webhooks ---------------------------------------------------------------------------------------------------------
+
+WEBHOOK_JOBS = {"gocardless_webhook": "GoCardless", "paypal_ipn": "PayPal"}
+
+
+def webhook_events(runs):
+    """The payment providers' events copied to the shadow (apps/shadow/rehearse.py): those it couldn't make sense of
+    are listed. What the others would have changed is in the payments and members sections, with the billing jobs'."""
+    deliveries, kinds, rows, handled = Counter(), Counter(), [], 0
+    for run in sorted(runs, key=lambda r: r.ran_at):
+        if run.job not in WEBHOOK_JOBS:
+            continue
+        deliveries[WEBHOOK_JOBS[run.job]] += 1
+        for event in run.effects.get("events", []):
+            kinds[event["event"]] += 1
+            if event.get("handled"):
+                handled += 1
+                continue
+            rows.append(
+                {
+                    "when": _plain(run.ran_at),
+                    "event": event["event"],
+                    "member": event.get("member"),
+                    "resource": event.get("resource", ""),
+                    "shadow": event.get("outcome", ""),
+                }
+            )
+    notes = [
+        "Copies received: " + (", ".join(f"{who} {n}" for who, n in sorted(deliveries.items())) or "none"),
+    ]
+    if kinds:
+        notes.append("Events: " + ", ".join(f"{kind} {n}" for kind, n in sorted(kinds.items())))
+    notes.append(
+        "Listed: events the new system wouldn't act on, such as a payment of an old-style GoCardless subscription "
+        "(dropped at cutover, 08 §8.2), or one it couldn't handle."
+    )
+    return _section("GoCardless and PayPal events", handled, rows, notes)
+
+
 # -- Credit -----------------------------------------------------------------------------------------------------------
 
 
@@ -247,14 +288,6 @@ def build(*, since, until, before, mirrored, runs, credit_differences, members_c
         payments(runs, since, until),
         members(runs, before),
         credit(credit_differences, members_counted),
+        webhook_events(runs),
     ]
-    sections.append(
-        {
-            "title": "GoCardless events",
-            "matched": 0,
-            "differences": 0,
-            "rows": [],
-            "notes": ["Not compared yet: GoCardless's webhooks aren't sent to the shadow site."],
-        }
-    )
     return sections, sum(s["differences"] for s in sections)
