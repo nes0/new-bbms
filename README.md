@@ -25,11 +25,11 @@
 | apps/billing/membership.py                                      |      173 |        8 |       60 |        7 |     94% |86-\>88, 92, 103-104, 108-110, 119, 158-\>exit, 180, 219 |
 | apps/billing/models.py                                          |       69 |        2 |        0 |        0 |     97% |  103, 125 |
 | apps/billing/views.py                                           |      179 |       15 |       46 |       12 |     88% |89-90, 111, 113, 116-117, 132, 141-142, 154, 182, 183-\>195, 207-208, 219-\>221, 235, 238, 257-\>274 |
-| apps/billing/webhooks.py                                        |      174 |       11 |       64 |       13 |     90% |49, 56, 60-\>62, 62-\>64, 70-73, 136, 158, 168, 171, 186-\>185, 192, 218-\>211, 229-\>242 |
+| apps/billing/webhooks.py                                        |      178 |       11 |       66 |       13 |     90% |49, 56, 60-\>62, 62-\>64, 70-73, 141, 163, 173, 176, 191-\>190, 197, 223-\>216, 234-\>247 |
 | apps/core/admin.py                                              |       14 |        1 |        0 |        0 |     93% |        16 |
 | apps/core/checks.py                                             |       14 |        0 |        8 |        1 |     95% |   27-\>38 |
 | apps/core/management/commands/seed\_demo.py                     |      249 |        1 |       90 |        3 |     99% |414, 542-\>545, 790-\>793 |
-| apps/core/middleware.py                                         |       39 |        1 |       10 |        1 |     96% |        79 |
+| apps/core/middleware.py                                         |       39 |        1 |       10 |        1 |     96% |        80 |
 | apps/core/models.py                                             |       12 |        1 |        0 |        0 |     92% |        20 |
 | apps/core/policies.py                                           |       13 |        1 |        2 |        1 |     87% |        20 |
 | apps/core/views.py                                              |       93 |        3 |       28 |        1 |     97% |43-44, 119 |
@@ -95,9 +95,9 @@
 | apps/payments/forms.py                                          |      105 |        5 |       36 |        6 |     92% |70, 75, 77, 80, 104, 150-\>152 |
 | apps/payments/models.py                                         |      147 |        5 |        6 |        1 |     96% |111, 117, 155, 193, 211 |
 | apps/payments/paypal.py                                         |       65 |        2 |        8 |        0 |     97% |   143-144 |
-| apps/payments/paypal\_ipn.py                                    |      198 |       15 |       94 |       18 |     89% |48-49, 94, 102, 122-\>124, 127, 145, 152-\>156, 159, 168, 169-\>171, 200, 202, 205, 213-\>215, 278, 296-\>298, 315, 317, 321 |
+| apps/payments/paypal\_ipn.py                                    |      198 |       13 |       94 |       16 |     90% |48-49, 94, 102, 122-\>124, 152-\>156, 159, 168, 169-\>171, 200, 202, 205, 213-\>215, 278, 296-\>298, 315, 317, 321 |
 | apps/payments/services.py                                       |      140 |        5 |       40 |        6 |     94% |74, 119, 171, 190, 252, 254-\>261, 258-\>261 |
-| apps/payments/views.py                                          |      260 |       25 |       58 |        6 |     89% |167-168, 186-187, 199-200, 217-218, 223-224, 238, 263-264, 275-285, 290-291, 346, 367, 417-420 |
+| apps/payments/views.py                                          |      266 |       25 |       60 |        6 |     89% |167-168, 186-187, 199-200, 217-218, 223-224, 238, 263-264, 275-285, 290-291, 353, 374, 424-427 |
 | apps/profiles/admin.py                                          |      115 |        8 |       16 |        2 |     91% |46, 59, 82-86, 121 |
 | apps/profiles/forms.py                                          |       53 |        1 |        8 |        1 |     97% |        90 |
 | apps/profiles/models.py                                         |       55 |        3 |       10 |        1 |     94% |44, 61, 86 |
@@ -106,9 +106,10 @@
 | apps/proposals/admin.py                                         |       64 |        1 |       14 |        2 |     96% |83-\>85, 94 |
 | apps/proposals/models.py                                        |       86 |        1 |       10 |        0 |     99% |       140 |
 | apps/proposals/voting.py                                        |      114 |        6 |       42 |        6 |     92% |50, 102, 109-\>115, 113-114, 130, 156, 180-\>179 |
-| apps/shadow/compare.py                                          |      120 |        6 |       50 |        3 |     95% |55-56, 67, 79, 82-83, 166-\>165 |
-| apps/shadow/middleware.py                                       |       45 |        7 |        8 |        1 |     85% |28-29, 32, 53-54, 67-68 |
+| apps/shadow/compare.py                                          |      138 |        6 |       60 |        3 |     95% |56-57, 68, 80, 83-84, 167-\>166 |
+| apps/shadow/middleware.py                                       |       46 |        3 |        8 |        1 |     93% | 34, 69-70 |
 | apps/shadow/models.py                                           |       40 |        3 |        0 |        0 |     92% |38, 58, 76 |
+| apps/shadow/rehearse.py                                         |       44 |        3 |       10 |        2 |     87% | 58-59, 77 |
 | apps/signin/admin.py                                            |       29 |        1 |        2 |        0 |     97% |        20 |
 | apps/signin/middleware.py                                       |       34 |        1 |       16 |        1 |     96% |        40 |
 | apps/signin/models.py                                           |       31 |        4 |        0 |        0 |     87% |27, 45, 49, 60 |
@@ -124,11 +125,11 @@
 | apps/vouching/models.py                                         |       39 |        3 |        0 |        0 |     92% |35, 57, 68 |
 | apps/vouching/vouching.py                                       |      115 |        1 |       34 |        1 |     99% |       101 |
 | bbms/asgi.py                                                    |        4 |        4 |        0 |        0 |      0% |     10-16 |
-| bbms/settings.py                                                |      122 |       18 |       10 |        4 |     82% |46, 159, 218, 338-352 |
+| bbms/settings.py                                                |      122 |       18 |       10 |        4 |     82% |46, 159, 218, 338-354 |
 | bbms/wsgi.py                                                    |        4 |        4 |        0 |        0 |      0% |     10-16 |
-| **TOTAL**                                                       | **16472** |  **864** | **3678** |  **416** | **93%** |           |
+| **TOTAL**                                                       | **16615** |  **861** | **3702** |  **416** | **93%** |           |
 
-152 files skipped due to complete coverage.
+153 files skipped due to complete coverage.
 
 
 ## Setup coverage badge
