@@ -106,7 +106,7 @@
 | apps/proposals/admin.py                                         |       64 |        1 |       14 |        2 |     96% |83-\>85, 94 |
 | apps/proposals/models.py                                        |       86 |        1 |       10 |        0 |     99% |       140 |
 | apps/proposals/voting.py                                        |      114 |        6 |       42 |        6 |     92% |50, 102, 109-\>115, 113-114, 130, 156, 180-\>179 |
-| apps/shadow/compare.py                                          |      138 |        6 |       60 |        3 |     95% |56-57, 68, 80, 83-84, 167-\>166 |
+| apps/shadow/compare.py                                          |      148 |        6 |       64 |        3 |     96% |56-57, 68, 80, 83-84, 167-\>166 |
 | apps/shadow/middleware.py                                       |       46 |        3 |        8 |        1 |     93% | 34, 69-70 |
 | apps/shadow/models.py                                           |       40 |        3 |        0 |        0 |     92% |38, 58, 76 |
 | apps/shadow/rehearse.py                                         |       44 |        3 |       10 |        2 |     87% | 58-59, 77 |
@@ -127,7 +127,7 @@
 | bbms/asgi.py                                                    |        4 |        4 |        0 |        0 |      0% |     10-16 |
 | bbms/settings.py                                                |      122 |       18 |       10 |        4 |     82% |46, 159, 218, 338-354 |
 | bbms/wsgi.py                                                    |        4 |        4 |        0 |        0 |      0% |     10-16 |
-| **TOTAL**                                                       | **16632** |  **861** | **3708** |  **416** | **93%** |           |
+| **TOTAL**                                                       | **16653** |  **861** | **3714** |  **416** | **93%** |           |
 
 153 files skipped due to complete coverage.
 
