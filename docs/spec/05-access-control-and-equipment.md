@@ -219,8 +219,9 @@ clear rule for "BBMS answered" versus "BBMS couldn't answer".
 | `GET occupancy`, `GET photos/{id}` | Entry and exit readers: who's in the space now, and their photos, for a screen by the door (see "Occupancy screen" below). Built 2026-11-09. |
 
 **QR code for the device's screen** (added 2026-11-07; built): `GET /api/devices/v2/qr` returns a QR code for a
-short link to the device's page (`https://bbms.buildbrighton.com/d/<device-id>`, which redirects to
-`/devices/<device-id>/`; members are asked to log in first). Kept short so the code stays small: a typical one is
+short link (`https://bbms.buildbrighton.com/d/<device-id>`). A machine's reader's link redirects to the machine's
+page (`/equipment/<slug>/`, changed 2026-12-07); any other device's to `/devices/<device-id>/`. Members are asked to
+log in first. The code is the same either way, so readers needn't fetch a new one. Kept short so the code stays small: a typical one is
 29 × 29 modules.
 - **Raw format** (default, `application/octet-stream`): byte 0 is N, the modules per side; then N rows, top to
   bottom, each `ceil(N / 8)` bytes, most significant bit = leftmost module, 1 = dark, spare bits 0. Total

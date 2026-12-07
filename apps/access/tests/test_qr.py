@@ -2,6 +2,7 @@ from django.test import TestCase, override_settings
 
 from apps.access import qr
 from apps.access.models import Device
+from apps.equipment.models import Equipment
 from apps.members.models import Member
 
 
@@ -71,6 +72,23 @@ class DevicePageTests(TestCase):
         response = self.client.get("/d/laser")
         self.assertRedirects(response, "/devices/laser/", fetch_redirect_response=False)
         self.assertEqual(self.client.get("/d/nothing").status_code, 404)
+
+    def test_a_machine_readers_short_link_goes_to_the_machines_page(self):
+        machine = Equipment.objects.create(name="Red laser", slug="laser")
+        self.assertRedirects(self.client.get("/d/laser"), "/equipment/laser/", fetch_redirect_response=False)
+        member = Member.objects.create_user("kim@example.com", "a-good-password", given_name="Kim", family_name="K")
+        self.client.force_login(member)
+        self.assertRedirects(self.client.get("/devices/laser/"), "/equipment/laser/", fetch_redirect_response=False)
+        machine.archived = True  # a retired machine: back to the reader's own page
+        machine.save()
+        self.assertRedirects(self.client.get("/d/laser"), "/devices/laser/", fetch_redirect_response=False)
+
+    def test_a_door_readers_short_link_stays_on_the_device_page(self):
+        door = Device(name="Front door", device_id="front-door", role=Device.Role.ENTRY)
+        door.generate_api_key()
+        door.save()
+        Equipment.objects.create(name="Not a machine", slug="front-door")
+        self.assertRedirects(self.client.get("/d/front-door"), "/devices/front-door/", fetch_redirect_response=False)
 
     def test_device_page_needs_login(self):
         self.assertEqual(self.client.get("/devices/laser/").status_code, 302)
