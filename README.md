@@ -29,7 +29,7 @@
 | apps/core/admin.py                                              |       14 |        1 |        0 |        0 |     93% |        16 |
 | apps/core/checks.py                                             |       14 |        0 |        8 |        1 |     95% |   27-\>38 |
 | apps/core/management/commands/seed\_demo.py                     |      249 |        1 |       90 |        3 |     99% |414, 542-\>545, 790-\>793 |
-| apps/core/middleware.py                                         |       39 |        1 |       10 |        1 |     96% |        80 |
+| apps/core/middleware.py                                         |       39 |        1 |       10 |        1 |     96% |        81 |
 | apps/core/models.py                                             |       12 |        1 |        0 |        0 |     92% |        20 |
 | apps/core/policies.py                                           |       13 |        1 |        2 |        1 |     87% |        20 |
 | apps/core/views.py                                              |       93 |        3 |       28 |        1 |     97% |43-44, 119 |
@@ -127,7 +127,7 @@
 | bbms/asgi.py                                                    |        4 |        4 |        0 |        0 |      0% |     10-16 |
 | bbms/settings.py                                                |      122 |       18 |       10 |        4 |     82% |46, 159, 218, 338-354 |
 | bbms/wsgi.py                                                    |        4 |        4 |        0 |        0 |      0% |     10-16 |
-| **TOTAL**                                                       | **16615** |  **861** | **3702** |  **416** | **93%** |           |
+| **TOTAL**                                                       | **16623** |  **861** | **3704** |  **416** | **93%** |           |
 
 153 files skipped due to complete coverage.
 
