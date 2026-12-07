@@ -241,8 +241,36 @@ WEBHOOK_JOBS = {"gocardless_webhook": "GoCardless", "paypal_ipn": "PayPal"}
 
 def webhook_events(runs):
     """The payment providers' events copied to the shadow (apps/shadow/rehearse.py): those it couldn't make sense of
-    are listed. What the others would have changed is in the payments and members sections, with the billing jobs'."""
-    deliveries, kinds, rows, handled = Counter(), Counter(), [], 0
+    are listed. What the others would have changed is in the payments and members sections, with the billing jobs'.
+
+    A payment legacy's own billing created overnight can't be known to the shadow (its copy is from the morning
+    before), so its "created" event comes in unknown. The fresh copy shows whose it is: if the shadow's billing took a
+    Direct Debit from the same member, it's counted as matched (the amounts are compared under subscription
+    payments)."""
+    from apps.payments.models import Payment
+
+    unknown = {
+        event.get("resource")
+        for run in runs
+        if run.job in WEBHOOK_JOBS
+        for event in run.effects.get("events", [])
+        if not event.get("handled")
+    }
+    owners = {
+        p.source_id: member_key(p.member.legacy_id, p.member_id)
+        for p in Payment.objects.filter(source_id__in=unknown - {None, ""}, member__isnull=False).select_related(
+            "member"
+        )
+    }
+    billed_by_dd = {
+        p["member"]
+        for run in runs
+        if run.job not in WEBHOOK_JOBS
+        for p in run.effects.get("payments", [])
+        if p.get("source") == Payment.Source.GOCARDLESS
+    }
+
+    deliveries, kinds, rows, handled, legacy_billing = Counter(), Counter(), [], 0, 0
     for run in sorted(runs, key=lambda r: r.ran_at):
         if run.job not in WEBHOOK_JOBS:
             continue
@@ -252,11 +280,15 @@ def webhook_events(runs):
             if event.get("handled"):
                 handled += 1
                 continue
+            owner = owners.get(event.get("resource"))
+            if event["event"] == "payments created" and owner is not None and owner in billed_by_dd:
+                legacy_billing += 1
+                continue
             rows.append(
                 {
                     "when": _plain(run.ran_at),
                     "event": event["event"],
-                    "member": event.get("member"),
+                    "member": event.get("member") if event.get("member") is not None else owner,
                     "resource": event.get("resource", ""),
                     "shadow": event.get("outcome", ""),
                 }
@@ -266,11 +298,17 @@ def webhook_events(runs):
     ]
     if kinds:
         notes.append("Events: " + ", ".join(f"{kind} {n}" for kind, n in sorted(kinds.items())))
+    if legacy_billing:
+        notes.append(
+            f"{legacy_billing} payment(s) created by legacy's billing counted as matched: the shadow took a Direct "
+            "Debit from the same member."
+        )
     notes.append(
         "Listed: events the new system wouldn't act on, such as a payment of an old-style GoCardless subscription "
-        "(dropped at cutover, 08 §8.2), or one it couldn't handle."
+        "(dropped at cutover, 08 §8.2), or one it couldn't handle. The member comes from the fresh copy if the shadow "
+        "didn't know the payment."
     )
-    return _section("GoCardless and PayPal events", handled, rows, notes)
+    return _section("GoCardless and PayPal events", handled + legacy_billing, rows, notes)
 
 
 # -- Credit -----------------------------------------------------------------------------------------------------------

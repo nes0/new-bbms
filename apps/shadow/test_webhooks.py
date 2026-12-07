@@ -99,3 +99,33 @@ class ReportTests(WebhookTestCase):
         ]
         section = compare.payments(runs, now - timedelta(days=1), now)
         self.assertIn("1 dry-run billing job run(s)", section["notes"][0])
+
+    def test_payments_legacys_billing_created_overnight_match_the_shadows_own_direct_debits(self):
+        now = timezone.now()
+        for legacy_id, source_id in ((4400, "PM-LEGACY-BILLED"), (4401, "PM-OLD-STYLE")):
+            who = Member.objects.create_user(f"m{legacy_id}@example.com", None, legacy_id=legacy_id)
+            Payment.objects.create(
+                member=who, reason="subscription", source="gocardless-variable", status="pending", amount_pence=2000,
+                source_id=source_id,
+            )  # fmt: skip
+        unknown = {"handled": False, "member": None, "outcome": "not a payment BBMS knows"}
+        runs = [
+            ShadowJobRun.objects.create(
+                job="bill_members", run_for=now.date(), ran_at=now, effects={
+                    "payments": [{"member": 4400, "reason": "subscription", "source": "gocardless-variable",
+                                  "amount_pence": 2000}]
+                },
+            ),
+            ShadowJobRun.objects.create(
+                job="gocardless_webhook", run_for=now.date(), ran_at=now, effects={
+                    "events": [
+                        {"event": "payments created", "resource": "PM-LEGACY-BILLED", **unknown},
+                        {"event": "payments created", "resource": "PM-OLD-STYLE", **unknown},
+                    ]
+                },
+            ),
+        ]  # fmt: skip
+        section = compare.webhook_events(runs)
+        self.assertEqual((section["matched"], section["differences"]), (1, 1))
+        self.assertEqual((section["rows"][0]["resource"], section["rows"][0]["member"]), ("PM-OLD-STYLE", 4401))
+        self.assertIn("1 payment(s) created by legacy's billing", " ".join(section["notes"]))
