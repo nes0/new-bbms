@@ -26,9 +26,9 @@ def fake_device(request):
     """A pretend machine fob reader that uses the v2 device API, for trying it out locally.
 
     Only when DEBUG is on: it is a development tool, not part of the live site. The page itself holds no secrets;
-    you paste a device key into it (see `manage.py create_demo_device`).
+    you paste a device key into it (see `manage.py create_demo_device`). Also on the shadow site.
     """
-    if not fakes.allowed():
+    if not fakes.device_pages_allowed():
         raise Http404
     return render(request, "access/fake_device.html")
 

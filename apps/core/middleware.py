@@ -37,6 +37,7 @@ SHADOW_OPEN_PATHS = (
     "/api/devices/",
     "/gocardless/webhook",
     "/paypal-ipn",
+    "/dev/fake-device/",  # holds no secrets: whoever is given a demo reader's key can use it (create_demo_device)
 )
 
 

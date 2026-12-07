@@ -705,6 +705,15 @@ request. On the live data the main door and the laser have no key of their own (
 they must be sending another node's key; the shadow (and, after the device switch, the live new system) would refuse
 them. Find out which node's key each device sends, then give each device its own key.
 
+**Trying real fobs on the shadow.** The fake machine reader (`/dev/fake-device/`) also runs on the shadow site, open
+without logging in, so real fobs can be tried against the copy of the live data. Run
+`python manage.py create_demo_device` on the shadow: it makes a "Demo laser" that needs no training, and prints a new
+reader key. Share `https://<shadow>/dev/fake-device/#key=<key>`. ⚠️ Whoever has the key can also ask the API for every
+fob the machine allows (`/api/devices/v2/allowed-fobs`): with no training needed, that is every active member's name and
+fob, and those fobs open the live door. Keep the link to the people at the demo. The next morning's refresh removes
+the machine and its key. These taps don't appear in the comparison report: it only compares copies of the live site's
+requests.
+
 **To stop it:** delete `/etc/cron.d/bbms-shadow` (and `/etc/bbms-shadow`, and the MySQL user:
 `DROP USER 'shadow_dump'@'localhost'`), then delete the keys `bbms-shadow-upload` and `bbms-shadow-app`
 (`doctl spaces keys delete`). The shadow app can be destroyed with `doctl apps delete <app-id>`.

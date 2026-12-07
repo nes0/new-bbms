@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fake machine reader</title>
-  {# A pretend machine fob reader that talks to this server through the v2 device API. Local development only. #}
+  {# A pretend machine fob reader that talks to this server through the v2 device API. Development, demo and shadow sites only. #}
   <link rel="stylesheet" href="{% static 'access/fake_device.css' %}">
 </head>
 <body>
@@ -37,7 +37,9 @@
     <h1>Fake machine reader</h1>
     <p class="hint">
       Talks to this server through the v2 device API (<code>/api/devices/v2/</code>), as new firmware would.
-      {% if DEMO_SITE %}Each machine's reader has its own key (see the demo instructions): paste one here to be that
+      {% if SHADOW_SITE %}This is the shadow site: a copy of the live members, refreshed each morning. Type a real
+      fob's card number or tag and press Tap; the demo machine needs no training. Nothing here reaches the live site.
+      {% elif DEMO_SITE %}Each machine's reader has its own key (see the demo instructions): paste one here to be that
       machine, or open the link that carries it. Type a fob's card number and press Tap.
       {% else %}Create a demo machine, reader and fobs with
       <code>DEBUG=True .venv/bin/python manage.py create_demo_device</code>, then paste the key it prints.{% endif %}

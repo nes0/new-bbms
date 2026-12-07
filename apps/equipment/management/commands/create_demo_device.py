@@ -1,12 +1,16 @@
 """
-Set up a demo machine for the fake device page (/dev/fake-device/). Local development only.
+Set up a demo machine for the fake device page (/dev/fake-device/). Local development, demo and shadow sites only.
 
 Creates (or refreshes) the "Demo laser", its fob reader with a new API key, and four demo members with fobs:
 trained, untrained, on the machine's team, and a former member. Safe to run again: it gives the reader a new key.
+
+On the shadow site it makes no demo members, and the machine needs no training, so real members' fobs can be tried on
+it: any active member is allowed. The next morning's refresh removes the machine and its key.
 """
 
 from decimal import Decimal
 
+from django.conf import settings
 from django.contrib.auth.models import Group
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
@@ -29,11 +33,12 @@ PEOPLE = [
 
 
 class Command(BaseCommand):
-    help = "Create a demo machine, its reader and members with fobs, for the fake device page. DEBUG only."
+    help = "Create a demo machine, its reader and members with fobs, for the fake device page. Not on the live site."
 
     def handle(self, *args, **options):
-        if not fakes.allowed():
+        if not fakes.device_pages_allowed():
             raise CommandError("This is for local development only: run it with DEBUG=True.")
+        shadow = settings.SHADOW_SITE
 
         team, _ = Group.objects.get_or_create(name=SLUG)
         equipment, _ = Equipment.objects.update_or_create(
@@ -41,7 +46,7 @@ class Command(BaseCommand):
             defaults=dict(
                 name="Demo laser",
                 team=team,
-                requires_induction=True,
+                requires_induction=not shadow,
                 induction_category=SLUG,
                 usage_cost_pence_per_hour=300,
                 meter_mode=Equipment.MeterMode.CURRENT,
@@ -56,7 +61,7 @@ class Command(BaseCommand):
         device.save()
 
         rows = []
-        for email_name, given, family, status, is_trained, on_team, card in PEOPLE:
+        for email_name, given, family, status, is_trained, on_team, card in [] if shadow else PEOPLE:
             email = f"demo-{email_name}@example.com"
             member = Member.objects.filter(email=email).first() or Member.objects.create_user(email, None)
             member.given_name, member.family_name, member.status = given, family, status
@@ -76,6 +81,10 @@ class Command(BaseCommand):
 
         self.stdout.write(f"Machine: {equipment.name} ({equipment.slug}), £3.00/hour, current-metered above 2.5 A")
         self.stdout.write(f"Reader API key (shown once): {key}")
+        if shadow:
+            self.stdout.write("No training needed: any active member's fob is allowed. Gone at the next refresh.")
+            self.stdout.write("Open /dev/fake-device/#key=<the key> on the shadow site.")
+            return
         self.stdout.write("Fobs (type either the card number or the tag):")
         for card, tag, name in rows:
             self.stdout.write(f"  {card}  {tag}  {name}")
