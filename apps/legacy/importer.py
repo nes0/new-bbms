@@ -1144,6 +1144,7 @@ class Importer:
 
         self._link_induction_payments()
         self._fail_attempted_charges()
+        self._paid_until_from_charges()
         if consumables:
             report.note(
                 "payments for other services, imported as consumables: "
@@ -1179,6 +1180,56 @@ class Importer:
         )
         if count:
             self.report.note(f"{count} due charge(s) whose payment had failed or was cancelled imported as failed")
+
+    def _paid_until_from_charges(self):
+        """Paid-until no later than the first unpaid subscription charge since the member's last paid one (08 §8.2).
+
+        Legacy moves paid-until a month on as soon as it asks GoCardless for a payment, and back if it fails; the new
+        system moves it on only when a payment is confirmed, and never back. Copied as it is, a member whose Direct
+        Debit is on its way would be a month ahead, and keep that month if it then failed. A member stuck in legacy's
+        weekly retries (each new attempt moves paid-until on again) would be months ahead. Members whose first unpaid
+        charge is older than their grace period are listed: the new system suspends them at its first check."""
+        from apps.site_settings.models import SiteSettings
+
+        last_paid = defaultdict(lambda: date.min)
+        for member_id, charge_date in Charge.objects.filter(
+            kind=Charge.Kind.SUBSCRIPTION, status=Charge.Status.PAID
+        ).values_list("member_id", "charge_date"):
+            last_paid[member_id] = max(last_paid[member_id], charge_date)
+        first_unpaid = {}
+        for member_id, charge_date in Charge.objects.filter(
+            kind=Charge.Kind.SUBSCRIPTION,
+            status__in=(Charge.Status.DUE, Charge.Status.PROCESSING, Charge.Status.FAILED),
+        ).values_list("member_id", "charge_date"):
+            if charge_date > last_paid[member_id] and charge_date < first_unpaid.get(member_id, date.max):
+                first_unpaid[member_id] = charge_date
+
+        config, today = SiteSettings.load(), timezone.localdate(self.now)
+        moved, overdue = [], []
+        for member in Member.objects.filter(pk__in=first_unpaid).exclude(status=Member.Status.LEFT):
+            unpaid = first_unpaid[member.pk]
+            if member.subscription_expires is None or unpaid >= member.subscription_expires:
+                continue
+            member.subscription_expires = unpaid
+            moved.append(member)
+            if member.status != Member.Status.SUSPENDED and (today - unpaid).days > config.grace_days(
+                member.payment_method
+            ):
+                overdue.append(member)
+        Member.objects.bulk_update(moved, ["subscription_expires"], batch_size=BATCH)
+        for member in moved:  # the copies the later steps use
+            if member.legacy_id in self.members:
+                self.members[member.legacy_id].subscription_expires = member.subscription_expires
+        if moved:
+            self.report.note(
+                f"{len(moved)} member(s) paid until their first unpaid charge, not legacy's later date (a payment "
+                "still on its way, or failing)"
+            )
+        if overdue:
+            self.report.note(
+                "Unpaid beyond their grace period, though legacy has them paid up (suspended at the first membership "
+                "check): " + ", ".join(f"{m.legacy_id} (since {m.subscription_expires})" for m in overdue)
+            )
 
     def _link_induction_payments(self):
         payments = dict(Payment.objects.filter(legacy_id__isnull=False).values_list("legacy_id", "pk"))

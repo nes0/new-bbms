@@ -11,6 +11,7 @@ from django.conf import settings
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import Group
 from django.test import TestCase, override_settings
+from django.utils import timezone
 from PIL import Image
 
 from apps.access import tags
@@ -727,6 +728,57 @@ def fake_s3(files):
 
 
 @override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="bbms-test-media-"))
+class PaidUntilTests(TestCase):
+    """Legacy moves paid-until on when it asks for a payment; the new system only when one is confirmed (08 §8.2)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        tables = legacy_tables()
+
+        def charge(id, user_id, month, status):
+            when = datetime(2025, month, 10)
+            paid = when if status == "paid" else None
+            return dict(
+                id=id, user_id=user_id, charge_date=when, amount=20, status=status, payment_date=paid, created_at=T
+            )
+
+        dd = "gocardless-variable"
+        tables["users"] += [
+            # a Direct Debit on its way: legacy already has them paid to 10 May
+            user(7, "waiting@example.com", payment_method=dd, subscription_expires=datetime(2025, 5, 10)),
+            # failing since February, with legacy's weekly attempts moving paid-until on each time
+            user(8, "stuck@example.com", payment_method=dd, subscription_expires=datetime(2025, 5, 10)),
+            user(9, "paid@example.com", payment_method=dd, subscription_expires=datetime(2025, 4, 10)),
+            user(10, "past@example.com", status="left", subscription_expires=datetime(2025, 5, 10)),
+        ]
+        tables["subscription_charge"] += [
+            charge(20, 7, 3, "paid"),
+            charge(21, 7, 4, "processing"),
+            charge(22, 8, 1, "paid"),
+            charge(23, 8, 2, "processing"),
+            charge(24, 8, 3, "due"),
+            charge(25, 9, 3, "paid"),
+            charge(26, 9, 4, "pending"),  # made a week ahead: not owed yet
+            charge(27, 10, 4, "due"),
+        ]
+        now = datetime(2025, 4, 12, 9, tzinfo=timezone.get_current_timezone())
+        cls.output = "\n".join(Importer(ListSource(tables), now=now).run().lines())
+
+    def expires(self, legacy_id):
+        return Member.objects.get(legacy_id=legacy_id).subscription_expires.isoformat()
+
+    def test_paid_until_stops_at_the_first_unpaid_charge(self):
+        self.assertEqual(self.expires(7), "2025-04-10")  # within the grace period: still active
+        self.assertEqual(self.expires(8), "2025-02-10")
+        self.assertEqual(self.expires(9), "2025-04-10")  # paid up: unchanged
+        self.assertEqual(self.expires(10), "2025-05-10")  # left: left alone
+        self.assertIn("member(s) paid until their first unpaid charge", self.output)
+
+    def test_members_unpaid_beyond_their_grace_period_are_listed(self):
+        self.assertIn("suspended at the first membership check): 8 (since 2025-02-10)", self.output)
+        self.assertNotIn("7 (since", self.output)
+
+
 class ImportOptionsTests(TestCase):
     def setUp(self):
         kim = hashlib.md5(b"made-up-hash-kim").hexdigest()
