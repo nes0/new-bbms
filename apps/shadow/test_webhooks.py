@@ -21,10 +21,15 @@ from .models import MirroredRequest, ShadowJobRun
 class GoCardlessOnTheShadowTests(WebhookTestCase):
     def test_a_webhook_is_a_dry_run_with_a_note_of_what_it_would_do(self):
         who, charge, payment_id = self.billed(legacy_id=4321)
+        Payment.objects.create(
+            member=who, reason="subscription", source="gocardless", status="paid", amount_pence=2000,
+            source_id="PM-OLD-STYLE",
+        )  # fmt: skip
         expires = Member.objects.get(pk=who.pk).subscription_expires
         response = self.send(
             event("payments", "confirmed", {"payment": payment_id}),
             event("payments", "confirmed", {"payment": "PM-OLD-STYLE"}),  # an old-style subscription's payment
+            event("payments", "confirmed", {"payment": "PM-UNKNOWN"}),
         )
         self.assertEqual(response.status_code, 204)
         charge.refresh_from_db()
@@ -38,14 +43,18 @@ class GoCardlessOnTheShadowTests(WebhookTestCase):
             run.effects["members"],
             [{"member": 4321, "field": "subscription_expires", "old": expires.isoformat(), "new": "2027-01-12"}],
         )
-        known, unknown = run.effects["events"]
+        known, old_style, unknown = run.effects["events"]
         self.assertEqual((known["member"], known["handled"], known["outcome"]), (4321, True, "paid (1 charge(s))"))
+        self.assertEqual(
+            (old_style["member"], old_style["handled"], old_style["outcome"]),
+            (4321, False, "an old-style subscription's payment: not recorded"),
+        )
         self.assertEqual((unknown["handled"], unknown["outcome"]), (False, "not a payment BBMS knows"))
         self.assertEqual(MirroredRequest.objects.get().path, "/gocardless/webhook")
 
         section = compare.webhook_events([run])
-        self.assertEqual((section["matched"], section["differences"]), (1, 1))
-        self.assertEqual(section["rows"][0]["resource"], "PM-OLD-STYLE")
+        self.assertEqual((section["matched"], section["differences"]), (1, 2))
+        self.assertEqual([row["resource"] for row in section["rows"]], ["PM-OLD-STYLE", "PM-UNKNOWN"])
         self.assertIn("GoCardless 1", section["notes"][0])
 
     def test_a_bad_signature_is_still_refused(self):

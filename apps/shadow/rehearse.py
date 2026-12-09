@@ -94,4 +94,9 @@ def paypal_notification(notification):
 
 # What the GoCardless handler says about an event for something BBMS doesn't know (an old-style subscription's
 # payment, say): a difference from legacy worth listing.
-UNKNOWN = ("not a payment BBMS knows", "no member has this mandate", "not a set-up BBMS started")
+UNKNOWN = (
+    "not a payment BBMS knows",
+    "an old-style subscription's payment",
+    "no member has this mandate",
+    "not a set-up BBMS started",
+)

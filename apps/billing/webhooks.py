@@ -150,6 +150,9 @@ def process_pending(retry_failed=False) -> int:
     return count
 
 
+OLD_STYLE = "an old-style subscription's payment: not recorded"
+
+
 def handle(event: GoCardlessEvent) -> str:
     kind = (event.resource_type, event.action)
     details = event.payload.get("details") or {}
@@ -179,6 +182,8 @@ def handle(event: GoCardlessEvent) -> str:
 def _payment_event(payment_id, action, details, when) -> str:
     rows = locked_rows(payment_id)
     if not rows.exists():
+        if Payment.objects.filter(source=Payment.Source.GOCARDLESS_OLD, source_id=payment_id).exists():
+            return OLD_STYLE  # recorded by legacy; dropped at cutover (08 §8.2)
         return "not a payment BBMS knows"
     day = timezone.localdate(when)
     charges = list(Charge.objects.filter(payments__in=rows).distinct().select_related("member", "rental__locker"))
