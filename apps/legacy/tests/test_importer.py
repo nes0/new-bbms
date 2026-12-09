@@ -729,7 +729,7 @@ def fake_s3(files):
 
 @override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="bbms-test-media-"))
 class PaidUntilTests(TestCase):
-    """Legacy moves paid-until on when it asks for a payment; the new system only when one is confirmed (08 §8.2)."""
+    """Paid-until as the new system would have it: legacy's weekly retries move it on each time (08 §8.2)."""
 
     @classmethod
     def setUpTestData(cls):
@@ -748,6 +748,8 @@ class PaidUntilTests(TestCase):
             user(7, "waiting@example.com", payment_method=dd, subscription_expires=datetime(2025, 5, 10)),
             # failing since February, with legacy's weekly attempts moving paid-until on each time
             user(8, "stuck@example.com", payment_method=dd, subscription_expires=datetime(2025, 5, 10)),
+            # April's Direct Debit failed, and legacy hasn't moved paid-until back
+            user(11, "failed@example.com", payment_method=dd, subscription_expires=datetime(2025, 5, 10)),
             user(9, "paid@example.com", payment_method=dd, subscription_expires=datetime(2025, 4, 10)),
             user(10, "past@example.com", status="left", subscription_expires=datetime(2025, 5, 10)),
         ]
@@ -760,6 +762,8 @@ class PaidUntilTests(TestCase):
             charge(25, 9, 3, "paid"),
             charge(26, 9, 4, "pending"),  # made a week ahead: not owed yet
             charge(27, 10, 4, "due"),
+            charge(28, 11, 3, "paid"),
+            charge(29, 11, 4, "failed"),
         ]
         now = datetime(2025, 4, 12, 9, tzinfo=timezone.get_current_timezone())
         cls.output = "\n".join(Importer(ListSource(tables), now=now).run().lines())
@@ -768,15 +772,16 @@ class PaidUntilTests(TestCase):
         return Member.objects.get(legacy_id=legacy_id).subscription_expires.isoformat()
 
     def test_paid_until_stops_at_the_first_unpaid_charge(self):
-        self.assertEqual(self.expires(7), "2025-04-10")  # within the grace period: still active
-        self.assertEqual(self.expires(8), "2025-02-10")
+        self.assertEqual(self.expires(7), "2025-05-10")  # on its way: a month after its charge date, as legacy has it
+        self.assertEqual(self.expires(8), "2025-03-10")  # February's on its way again, March's unpaid
+        self.assertEqual(self.expires(11), "2025-04-10")  # within the grace period: still active
         self.assertEqual(self.expires(9), "2025-04-10")  # paid up: unchanged
         self.assertEqual(self.expires(10), "2025-05-10")  # left: left alone
         self.assertIn("member(s) paid until their first unpaid charge", self.output)
 
     def test_members_unpaid_beyond_their_grace_period_are_listed(self):
-        self.assertIn("suspended at the first membership check): 8 (since 2025-02-10)", self.output)
-        self.assertNotIn("7 (since", self.output)
+        self.assertIn("suspended at the first membership check): 8 (since 2025-03-10)", self.output)
+        self.assertNotIn("11 (since", self.output)
 
 
 class ImportOptionsTests(TestCase):

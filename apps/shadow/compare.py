@@ -70,7 +70,7 @@ def _legacy_answer(event):
 
 def doors(mirrored, since, until):
     """Every tap in legacy's log in the window, set against the shadow's answer to the same request."""
-    from apps.access.decisions import find_fob
+    from apps.access.decisions import REPEAT_WINDOW, find_fob
     from apps.access.models import AccessEvent
 
     shadow = []  # (request, fob id or None)
@@ -86,6 +86,7 @@ def doors(mirrored, since, until):
             unknown += 1  # an unknown fob (the door tries up to 13 guesses each tap): legacy doesn't log these
             continue
         shadow.append([request, fob.pk if fob else None, False])
+    shadow.sort(key=lambda item: item[0].received_at)  # legacy's entries take the earliest copies of each tap
 
     events = (
         AccessEvent.objects.filter(occurred_at__gte=since, occurred_at__lte=until, device__isnull=False)
@@ -135,8 +136,23 @@ def doors(mirrored, since, until):
                 "shadow": " ".join(filter(None, answer)),
             }
         )
-    shadow_only = [item for item in shadow if not item[2] and since <= item[0].received_at <= until]
-    for request, _fob, _ in shadow_only:
+    # The door sends up to 13 guesses per tap, and a fob held at the reader is read again every second: copies of the
+    # same fob at the same device close together are one tap, as in the shadow's own log.
+    copies = defaultdict(list)
+    for request, fob, _ in shadow:
+        if fob is not None:
+            copies[(request.device_id, fob)].append(request.received_at)
+    shadow_only, repeats = [], 0
+    for request, fob, matched in shadow:
+        if matched or not since <= request.received_at <= until:
+            continue
+        if any(
+            timedelta(0) < request.received_at - t <= REPEAT_WINDOW for t in copies.get((request.device_id, fob), ())
+        ):
+            repeats += 1
+            continue
+        shadow_only.append(request)
+    for request in shadow_only:
         rows.append(
             {
                 "when": _plain(request.received_at),
@@ -149,6 +165,8 @@ def doors(mirrored, since, until):
     notes = [
         f"{legacy_only} tap(s) in legacy's log with no copy at the shadow (mirror off, or the shadow didn't answer)",
         f"{len(shadow_only)} copied tap(s) not in legacy's log",
+        f"{repeats} repeat copies of a tap left out (the same fob at the same reader within "
+        f"{REPEAT_WINDOW.seconds} seconds)",
         f"{unknown} copied request(s) for unknown fobs left out (legacy doesn't log them)",
     ]
     return _section("Door and machine decisions", agree, rows, notes)

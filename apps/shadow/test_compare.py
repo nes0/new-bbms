@@ -112,6 +112,23 @@ class CompareTests(TestCase):
         self.assertEqual(by_shadow["refused 403 no_photo"]["legacy"], "(not in legacy's log)")
         self.assertIn("1 copied request(s) for unknown fobs left out", " ".join(section["notes"]))
 
+    def test_the_doors_guesses_and_a_fob_held_at_the_reader_are_one_tap_each(self):
+        from apps.access.tags import card_number, full_tag
+
+        kim = member(7, status=Member.Status.SUSPENDED)
+        fob = KeyFob.objects.create(member=kim, tag_id=TAG, card_number=card_number(TAG))
+        t = NOW - timedelta(hours=3)
+        for tap in range(2):  # 13 guesses a second apart (each matched by card number), then the next tap
+            start = t + timedelta(seconds=13 * tap)
+            self.legacy_tap(kim, fob, start, AccessEvent.Kind.CHECK_IN, "not_keyholder")
+            for guess in range(13):
+                tag = full_tag(f"{guess:02X}", card_number(TAG))
+                self.mirror(start + timedelta(seconds=guess), tag, 422, '{"error": "not_member"}')
+
+        section = compare.doors(MirroredRequest.objects.all(), self.since, self.until)
+        self.assertEqual((section["matched"], section["differences"]), (2, 0))
+        self.assertIn("24 repeat copies of a tap left out", " ".join(section["notes"]))
+
     def run_with(self, **effects):
         return ShadowJobRun.objects.create(
             job="bill_members", run_for=timezone.localdate(), ran_at=NOW - timedelta(hours=6), effects=effects

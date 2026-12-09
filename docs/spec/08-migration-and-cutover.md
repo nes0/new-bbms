@@ -108,15 +108,14 @@ Choices made in the script (change them there if the trustees decide otherwise):
 - Every finished legacy session is marked as **settled**, so the new system never charges for it. Sessions the
   legacy system hadn't billed are counted in the report, with what they'd cost.
 - Legacy `402` door entries become check-ins.
-- **Paid-until stops at the first unpaid subscription charge** since the member's last paid one, where legacy's date
-  is later (added 2026-12-08). Legacy moves paid-until a month on as soon as it asks GoCardless for a payment, and
-  back if the payment fails. The new system moves it on only when a payment is confirmed (03 §3.6), and never back.
-  Copied as it was, a member whose Direct Debit was still on its way would start a month ahead, and keep that month
-  if the payment then failed. Legacy also asks again about once a week while a charge keeps failing, moving paid-until
-  on each time, so a member who hasn't paid for months can still look paid up (found on the shadow site: one member
+- **Paid-until stops at the first unpaid subscription charge** since the member's last paid one, or a month after it
+  if that charge's Direct Debit is on its way (as the new system has it, 03 §3.3), where legacy's date is later (added
+  2026-12-08, corrected 2026-12-09). Legacy moves paid-until a month on each time it asks GoCardless for a payment,
+  and back if the payment fails. While a charge keeps failing it asks again about once a week, moving paid-until on
+  each time, so a member who hasn't paid for months can still look paid up (found on the shadow site: one member
   unpaid for two months, another since September). The report counts the members moved back, and lists those whose
-  first unpaid charge is older than their grace period: the new system suspends them at its first membership check,
-  where legacy would have kept them active. ❓ Trustees: check that list at cutover.
+  paid-until is then further back than their grace period: the new system suspends them at its first membership
+  check, where legacy would have kept them active. ❓ Trustees: check that list at cutover.
 - Equipment charged per gram or per page has its usage cost set to 0 (per hour only), and is listed.
 - Members paying by old-style GoCardless are imported with **no payment method** and listed by legacy id: move
   them to Direct Debit before cutover. PayPal payers keep payment method `paypal`, and legacy's `secondary_email`
