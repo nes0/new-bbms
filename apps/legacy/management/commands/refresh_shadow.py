@@ -67,11 +67,16 @@ class Command(BaseCommand):
             del xml
             with transaction.atomic():
                 now = timezone.now()
-                # Kept through the refresh: the shadow's own records, and the members as they were (to see what
-                # legacy changed since).
+                # Kept through the refresh: the shadow's own records, and the members as they were in yesterday's copy
+                # (to see what legacy changed since). The shadow's own jobs have changed its data overnight, so that's
+                # the snapshot kept with yesterday's report, if there is one.
                 kept = _keep()
-                before = compare.member_snapshot()
                 reports = [row for row in kept if isinstance(row, ComparisonReport)]
+                latest = max(reports, key=lambda r: r.made_at, default=None)
+                if latest is not None and latest.baseline:
+                    before = compare.snapshot_from_json(latest.baseline)
+                else:
+                    before = compare.member_snapshot()
                 since = max((r.covers_to for r in reports), default=uploaded - timedelta(days=1))
                 if connection.vendor == "postgresql":
                     # PostgreSQL won't empty a table while foreign key checks are still waiting in this transaction
@@ -111,8 +116,15 @@ class Command(BaseCommand):
             members_counted=len(importer.members),
         )
         report = ComparisonReport.objects.create(
-            made_at=now, covers_from=since, covers_to=until, dump=dump, differences=total, sections=sections
+            made_at=now,
+            covers_from=since,
+            covers_to=until,
+            dump=dump,
+            differences=total,
+            sections=sections,
+            baseline=compare.snapshot_to_json(compare.member_snapshot()),
         )
+        ComparisonReport.objects.exclude(pk=report.pk).exclude(baseline={}).update(baseline={})
         self.stdout.write(f"Comparison with the live site: {total} difference(s).")
         for section in sections:
             self.stdout.write(f"  {section['title']}: {section['matched']} matched, {section['differences']} differ")

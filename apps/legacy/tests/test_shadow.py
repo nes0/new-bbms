@@ -128,12 +128,36 @@ class RefreshShadowTests(TestCase):
         output = self.refresh(write(encrypted(legacy_dump())))
         self.assertIn("Comparison with the live site: 0 difference(s).", output)
         first = ComparisonReport.objects.get()
-        self.assertEqual(len(first.sections), 5)
+        self.assertEqual(len(first.sections), 6)
         self.assertEqual(ShadowJobRun.objects.count(), 1)
         self.refresh(write(encrypted(legacy_dump())))
         latest = ComparisonReport.objects.order_by("-made_at").first()
         self.assertEqual(ComparisonReport.objects.count(), 2)
         self.assertEqual(latest.covers_from, first.covers_to)  # each report starts where the last one ended
+
+    def test_yesterdays_copy_as_it_was_is_the_baseline_not_the_shadows_own_changes(self):
+        from unittest import mock
+
+        from apps.shadow import compare
+        from apps.shadow.models import ComparisonReport
+
+        then = datetime.now(UTC) - timedelta(days=1)
+        old = ComparisonReport.objects.create(made_at=then - timedelta(days=1), covers_to=then - timedelta(days=1))
+        ComparisonReport.objects.create(
+            made_at=then,
+            covers_to=then,
+            baseline={"4400": {"status": "active", "subscription_expires": "2027-01-05", "payment_method": "balance"}},
+        )
+        with mock.patch.object(compare, "build", wraps=compare.build) as build:
+            self.refresh(write(encrypted(legacy_dump())))
+        self.assertEqual(
+            build.call_args.kwargs["before"],
+            {4400: {"status": "active", "subscription_expires": "2027-01-05", "payment_method": "balance"}},
+        )
+        newest = ComparisonReport.objects.order_by("-made_at").first()
+        self.assertEqual(newest.baseline, {})  # this dump has no members
+        self.assertFalse(ComparisonReport.objects.exclude(pk=newest.pk).exclude(baseline={}).exists())  # newest only
+        self.assertTrue(ComparisonReport.objects.filter(made_at=old.made_at).exists())
 
     @override_settings(
         SHADOW_REPORT_TO=["build-team@example.com"],

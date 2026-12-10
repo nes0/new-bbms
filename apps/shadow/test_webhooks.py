@@ -19,7 +19,7 @@ from .models import MirroredRequest, ShadowJobRun
 
 @override_settings(SHADOW_SITE=True)
 class GoCardlessOnTheShadowTests(WebhookTestCase):
-    def test_a_webhook_is_a_dry_run_with_a_note_of_what_it_would_do(self):
+    def test_a_webhook_is_handled_and_noted_and_kept_until_the_morning_copy(self):
         who, charge, payment_id = self.billed(legacy_id=4321)
         Payment.objects.create(
             member=who, reason="subscription", source="gocardless", status="paid", amount_pence=2000,
@@ -34,9 +34,10 @@ class GoCardlessOnTheShadowTests(WebhookTestCase):
         self.assertEqual(response.status_code, 204)
         charge.refresh_from_db()
         who.refresh_from_db()
-        self.assertEqual((charge.status, charge.payments.get().status), ("processing", "pending"))
-        self.assertEqual(who.subscription_expires, expires)
-        self.assertFalse(GoCardlessEvent.objects.exists())
+        # kept, so a tap or a job later in the night sees it, as it would live
+        self.assertEqual((charge.status, charge.payments.get().status), ("paid", "paid"))
+        self.assertEqual(who.subscription_expires.isoformat(), "2027-01-12")
+        self.assertEqual(GoCardlessEvent.objects.count(), 3)
 
         run = ShadowJobRun.objects.get(job="gocardless_webhook")
         self.assertEqual(
@@ -72,11 +73,11 @@ class GoCardlessOnTheShadowTests(WebhookTestCase):
 
 @override_settings(SHADOW_SITE=True, PAYPAL_OLD_ACCOUNT_EMAILS=[FAKE_ACCOUNT])
 class PayPalOnTheShadowTests(PayPalTestCase):
-    def test_a_notification_is_a_dry_run_with_a_note_of_what_it_would_do(self):
+    def test_a_notification_is_handled_and_noted_and_kept_until_the_morning_copy(self):
         who = self.paypal_payer(legacy_id=4322)
         self.assertEqual(self.pays(who).status_code, 200)
-        self.assertFalse(Payment.objects.filter(member=who).exists())
-        self.assertFalse(PayPalNotification.objects.exists())
+        self.assertEqual(Payment.objects.get(member=who).amount_pence, 2500)
+        self.assertEqual(PayPalNotification.objects.count(), 1)
         run = ShadowJobRun.objects.get(job="paypal_ipn")
         self.assertEqual(
             [(p["member"], p["reason"], p["source"], p["amount_pence"]) for p in run.effects["payments"]],

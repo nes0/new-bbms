@@ -129,7 +129,7 @@ class ShadowSiteTests(TestCase):
         out = io.StringIO()
         call_command("create_charges", stdout=out)
         self.assertIn("Shadow site: running as a dry run.", out.getvalue())
-        self.assertIn("Dry run (nothing changed)", out.getvalue())
+        self.assertIn("Dry run (nothing sent)", out.getvalue())
 
 
 class NotTheShadowSiteTests(TestCase):

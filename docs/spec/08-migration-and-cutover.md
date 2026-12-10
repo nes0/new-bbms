@@ -194,6 +194,9 @@ The live site stays in charge throughout, and **the shadow site can't charge any
   the new site's database for staging, shadow or development leaves that table's rows out.
 - The shadow runs its own scheduled jobs in **dry-run mode**: it works out which charges it **would** create and
   bill, and which members it **would** suspend or mark as left, but sends nothing to GoCardless and no emails.
+  Since 2026-12-10 it **keeps** what its jobs and the copied webhooks change until the next morning's copy replaces
+  everything, so the night builds up as it would live: the 06:00 membership check sees what the 01:30 billing took,
+  and a tap after a confirmed payment sees the member active again. (Before, each was rolled back on its own.)
 - It talks to GoCardless and Stripe only with **read-only API keys**, so it can fetch events, payments and payouts
   (also to test reconciliation, 04 §4.9) but can't move money.
 - **Built 2026-12-03** (docs/deployment.md §9.1): `SHADOW_SITE=True` switches off every outside service in the settings
@@ -233,8 +236,10 @@ own SMTP login, with the counts and first differences and a link to the full rep
   to the mirrored copy of the same request (same device and fob, within 90 seconds). Listed: different answers, taps
   with no copy at the shadow, and copies not in legacy's log. Unknown fobs are left out (legacy doesn't log them).
 - **Subscription payments:** what the shadow's dry-run billing would have taken from each member, against legacy's.
-  The shadow's billing jobs note their effects before the dry run is rolled back (`apps/shadow/capture.py`).
+  The shadow's billing jobs note their effects as they run (`apps/shadow/capture.py`).
 - **Members:** changes to status, paid-until date and payment method the shadow predicted, against legacy's.
+  "Before" is the previous morning's copy as imported, kept with that day's report (the shadow's own data has
+  changed since).
 - **Credit:** each member's balance from the ledger against legacy's cached balance.
 - **GoCardless and PayPal events** (added 2026-12-06): the live server also copies GoCardless's webhooks and PayPal's
   notifications (IPN) to the shadow. The shadow handles each as the new system would, as a dry run like its billing
@@ -242,6 +247,14 @@ own SMTP login, with the counts and first differences and a link to the full rep
   Direct Debit confirmed during the day no longer shows as "legacy only". Listed here: events the new system wouldn't
   act on (an old-style subscription's payment, a mandate no member has) or couldn't handle. PayPal notifications are
   checked with PayPal first, as on the live site; that check is all the shadow sends.
+- **Device response times** (added 2026-12-10): how long the shadow took to answer the devices' copied requests (its
+  own time, not the network's), by device and kind (tap, heartbeat), with the median, 95th percentile and slowest.
+  Answers over 1 second are listed as differences: to check before the device switch.
+
+**Explained differences** (added 2026-12-10): a door or members difference that comes from a change made in legacy
+during the day is listed with the reason but not counted: a fob issued after the copy was made, a membership changed
+in legacy (for a tap), or a change following a payment the shadow can't see (card, cash, standing order, recorded
+by an admin).
 
 Expected noise to explain rather than fix: the shadow's copy is from the morning before, so changes made in legacy
 during the day show as legacy only; legacy's jobs run on UTC and the shadow's on London time; the shadow makes charges

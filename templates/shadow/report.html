@@ -10,14 +10,14 @@
 {% for section in sections %}
 <section class="card">
   <h2>{{ section.title }}</h2>
-  <p>{{ section.matched }} matched, <strong>{{ section.differences }} differ{{ section.differences|pluralize:"s," }}</strong>.</p>
+  <p>{{ section.matched }} matched, <strong>{{ section.differences }} differ{{ section.differences|pluralize:"s," }}</strong>{% if section.explained %}, {{ section.explained }} explained (a change made in legacy during the day){% endif %}.</p>
   {% for note in section.notes %}<p class="hint">{{ note }}</p>{% endfor %}
   {% if section.table %}
   <div class="scroll"><table class="table">
     <thead><tr>{% for column in section.columns %}<th>{{ column|capfirst }}</th>{% endfor %}</tr></thead>
     <tbody>{% for row in section.table %}<tr>{% for value in row %}<td>{{ value|default_if_none:"—" }}</td>{% endfor %}</tr>{% endfor %}</tbody>
   </table></div>
-  {% if section.differences > section.table|length %}<p class="hint">The first {{ section.table|length }} are shown.</p>{% endif %}
+  {% if section.differences|add:section.explained > section.table|length %}<p class="hint">The first {{ section.table|length }} are shown.</p>{% endif %}
   {% endif %}
 </section>
 {% endfor %}

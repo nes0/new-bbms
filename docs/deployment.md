@@ -605,7 +605,9 @@ can be revoked without touching anything else. Until they're set, nothing is ema
 
 - `SHADOW_SITE=True` makes it reach nobody. Every email is dropped, and GoCardless, Stripe, PayPal, Discord, Moodle,
   the "Log in with BBMS" provider and the heartbeats are switched off **in `bbms/settings.py`, whatever the
-  environment says**. The billing jobs always run as dry runs. It refuses to start with `DEBUG` or `DEMO_SITE`.
+  environment says**. The billing jobs always run as dry runs: nothing is sent, and their changes stay only until the
+  next morning's copy replaces them (a run with `--date` changes nothing). It refuses to start with `DEBUG` or
+  `DEMO_SITE`.
 - Only admins (members who may use the admin site) can see its pages; everyone else is sent to log in or refused.
   Open to all: logging in, and the paths the live server will mirror to it (`/acs/`, `/api/devices/`,
   `/gocardless/webhook`, `/paypal-ipn`), whose answers nobody sees. The webhooks are handled as dry runs, like the

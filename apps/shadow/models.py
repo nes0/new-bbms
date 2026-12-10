@@ -68,6 +68,9 @@ class ComparisonReport(models.Model):
     differences = models.PositiveIntegerField(default=0)
     # [{"title", "matched", "differences": int, "rows": [{...}], "notes": [str]}]
     sections = models.JSONField(default=list)
+    # The members of the copy this report was made from ({legacy id: {field: value}}), as the next morning's "before":
+    # by then the shadow's own jobs have changed its data. Kept on the newest report only.
+    baseline = models.JSONField(default=dict, blank=True)
 
     class Meta:
         ordering = ["-made_at"]

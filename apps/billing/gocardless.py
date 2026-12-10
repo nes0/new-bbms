@@ -17,6 +17,7 @@ import itertools
 import json
 import logging
 import os
+import uuid
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
@@ -323,7 +324,7 @@ class DryRunGoCardless:
 
     def create_payment(self, mandate_id, amount_pence, description, *, idempotency_key, metadata):
         self.calls.append(("create_payment", mandate_id, amount_pence))
-        return CreatedPayment(f"DRYRUN{next(self._ids)}", "pending_submission")
+        return CreatedPayment(f"DRYRUN{next(self._ids)}-{uuid.uuid4().hex[:12]}", "pending_submission")
 
     def retry_payment(self, payment_id):
         self.calls.append(("retry_payment", payment_id))

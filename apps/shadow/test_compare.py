@@ -19,6 +19,7 @@ from .models import ComparisonReport, MirroredRequest, ShadowJobRun
 
 TAG = "700012D68733"  # made up
 NOW = timezone.now()
+LONG_AGO = NOW - timedelta(days=400)
 
 
 def member(legacy_id, **fields):
@@ -63,6 +64,18 @@ class CaptureTests(TestCase):
         self.assertIn("Dry run", run.summary)
         self.assertEqual(set(run.effects), {"charges", "payments", "members"})
 
+    @override_settings(SHADOW_SITE=True)
+    def test_the_nights_jobs_build_on_each_other_but_a_run_for_another_day_changes_nothing(self):
+        overdue = dict(subscription_expires=date(2026, 1, 1), payment_method="gocardless-variable", payment_day=1)
+        kim, sam = member(7, **overdue), member(8, **overdue)
+        call_command("check_memberships", "--date", "2026-06-01", stdout=io.StringIO())
+        sam.refresh_from_db()
+        self.assertEqual(sam.status, Member.Status.ACTIVE)  # rolled back
+        call_command("check_memberships", stdout=io.StringIO())
+        kim.refresh_from_db()
+        self.assertEqual(kim.status, Member.Status.SUSPENDED)  # kept until the morning's copy replaces it
+        self.assertEqual(ShadowJobRun.objects.count(), 2)
+
     def test_other_sites_keep_no_notes(self):
         call_command("create_charges", "--dry-run", stdout=io.StringIO())
         self.assertFalse(ShadowJobRun.objects.exists())
@@ -92,8 +105,8 @@ class CompareTests(TestCase):
 
     def test_door_decisions(self):
         kim, sam = member(7), member(8)
-        kim_fob = KeyFob.objects.create(member=kim, tag_id=TAG)
-        sam_fob = KeyFob.objects.create(member=sam, tag_id="700012D68734")
+        kim_fob = KeyFob.objects.create(member=kim, tag_id=TAG, issued_at=LONG_AGO)
+        sam_fob = KeyFob.objects.create(member=sam, tag_id="700012D68734", issued_at=LONG_AGO)
         t = NOW - timedelta(hours=3)
         self.legacy_tap(kim, kim_fob, t)  # both let Kim in
         self.mirror(t + timedelta(seconds=2), TAG, 201)  # the door API answers 201 when it opens
@@ -116,7 +129,7 @@ class CompareTests(TestCase):
         from apps.access.tags import card_number, full_tag
 
         kim = member(7, status=Member.Status.SUSPENDED)
-        fob = KeyFob.objects.create(member=kim, tag_id=TAG, card_number=card_number(TAG))
+        fob = KeyFob.objects.create(member=kim, tag_id=TAG, card_number=card_number(TAG), issued_at=LONG_AGO)
         t = NOW - timedelta(hours=3)
         for tap in range(2):  # 13 guesses a second apart (each matched by card number), then the next tap
             start = t + timedelta(seconds=13 * tap)
@@ -128,6 +141,65 @@ class CompareTests(TestCase):
         section = compare.doors(MirroredRequest.objects.all(), self.since, self.until)
         self.assertEqual((section["matched"], section["differences"]), (2, 0))
         self.assertIn("24 repeat copies of a tap left out", " ".join(section["notes"]))
+
+    def test_a_change_legacy_made_during_the_day_is_explained_not_counted(self):
+        new_fob, back = member(7), member(8)
+        fob = KeyFob.objects.create(member=new_fob, tag_id=TAG, issued_at=NOW - timedelta(hours=5))  # at lunchtime
+        old = KeyFob.objects.create(member=back, tag_id="700012D68734", issued_at=LONG_AGO)
+        t = NOW - timedelta(hours=4)
+        self.legacy_tap(new_fob, fob, t)
+        self.mirror(t, TAG, 404, '{"error": "Key fob ID not found"}')  # the shadow's copy didn't have it yet
+        self.legacy_tap(back, old, t + timedelta(minutes=5))
+        self.mirror(t + timedelta(minutes=5), "700012D68734", 422, '{"error": "not_member"}')
+        before = {8: {"status": "suspended", "subscription_expires": None, "payment_method": "stripe"}}
+        after = {8: {"status": "active", "subscription_expires": None, "payment_method": "stripe"}}
+
+        section = compare.doors(MirroredRequest.objects.all(), self.since, self.until, before, after)
+        self.assertEqual((section["matched"], section["differences"], section["explained"]), (0, 0, 2))
+        self.assertEqual(
+            {row["member"]: row["explained"] for row in section["rows"]},
+            {
+                7: "fob issued in legacy during the day",
+                8: "membership changed in legacy during the day (suspended → active)",
+            },
+        )
+
+    def test_a_change_after_a_payment_the_shadow_cant_see_is_explained(self):
+        card, unseen = member(7), member(8)
+        Payment.objects.create(
+            member=card, amount_pence=2500, reason=Payment.Reason.SUBSCRIPTION, source=Payment.Source.STRIPE,
+            legacy_id=90, created_at=NOW - timedelta(hours=2),
+        )  # fmt: skip
+        before = {
+            7: {"status": "suspended", "subscription_expires": "2026-11-01", "payment_method": "stripe"},
+            8: {"status": "active", "subscription_expires": "2026-11-01", "payment_method": "stripe"},
+        }
+        after = {
+            7: {"status": "active", "subscription_expires": "2026-12-01", "payment_method": "stripe"},
+            8: {"status": "left", "subscription_expires": "2026-11-01", "payment_method": "stripe"},
+        }
+        section = compare.members([], before, after, self.since, self.until)
+        self.assertEqual((section["differences"], section["explained"]), (1, 2))
+        self.assertEqual(section["rows"][0]["member"], 8)  # the unexplained first
+        self.assertEqual(section["rows"][1]["explained"], "paid in legacy during the day (card)")
+        self.assertEqual(unseen.status, "active")
+
+    def test_device_response_times(self):
+        t = NOW - timedelta(hours=2)
+        for ms in (10, 20, 30, 1500):
+            MirroredRequest.objects.create(
+                received_at=t, mirrored=True, method="POST", path="/acs/activity", device_id="main-door", tag=TAG,
+                status=201, duration_ms=ms,
+            )  # fmt: skip
+        MirroredRequest.objects.create(
+            received_at=t, mirrored=True, method="POST", path="/acs/node/heartbeat", device_id="main-door", status=200,
+            duration_ms=40,
+        )  # fmt: skip
+        section = compare.response_times(MirroredRequest.objects.all(), self.since, self.until)
+        self.assertEqual((section["matched"], section["differences"]), (4, 1))
+        self.assertEqual(section["rows"][0]["ms"], 1500)
+        self.assertIn("main-door tap: 4 answered, median 30 ms", " ".join(section["notes"]))
+        self.assertIn("main-door heartbeat: 1 answered", " ".join(section["notes"]))
 
     def run_with(self, **effects):
         return ShadowJobRun.objects.create(

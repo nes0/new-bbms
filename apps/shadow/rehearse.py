@@ -3,8 +3,8 @@ The payment providers' webhooks on the shadow site (spec 08 §8.3, layer 4).
 
 The live server copies GoCardless's webhooks and PayPal's notifications to the shadow site, as it does the devices'
 requests. The shadow handles each one as the new system would, but as a dry run, like its billing jobs: nothing is
-kept, sent or charged. Just before the rollback it notes what would have changed (`Capture`) and what each event
-was, so the morning's comparison can set them against what legacy did with the same events.
+sent or charged, and its changes last only until the morning's copy replaces them. It notes what changed (`Capture`)
+and what each event was, so the morning's comparison can set them against what legacy did with the same events.
 
 Elsewhere `rehearse` just runs the block.
 """
@@ -28,10 +28,10 @@ def rehearse(job):
     from .models import ShadowJobRun
 
     events = []
-    with dry_run(True):
+    with dry_run(True, keep=True):
         capture = Capture()
         yield events
-        effects = capture.collect()  # before the dry run's changes are rolled back
+        effects = capture.collect()
     effects["events"] = events
     summary = ", ".join(f"{e['event']}: {e['outcome']}" for e in events) or "no events"
     ShadowJobRun.objects.create(

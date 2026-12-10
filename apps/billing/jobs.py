@@ -21,14 +21,18 @@ from . import emails, gocardless, heartbeat
 
 
 @contextmanager
-def dry_run(enabled=True):
+def dry_run(enabled=True, *, keep=False):
+    """Nothing is sent to GoCardless and no email goes out. The changes are rolled back, unless `keep` (the shadow
+    site, 08 §8.3: each night's jobs and webhooks then build on each other, as they would live, until the morning's
+    copy replaces everything)."""
     if not enabled:
         yield None
         return
     with transaction.atomic():
         with gocardless.use(gocardless.DryRunGoCardless()) as fake, emails.suppressed():
             yield fake
-        transaction.set_rollback(True)
+        if not keep:
+            transaction.set_rollback(True)
 
 
 class JobCommand(BaseCommand):
@@ -55,23 +59,24 @@ class JobCommand(BaseCommand):
             self.stdout.write("Shadow site: running as a dry run.")
             options["dry_run"] = True
         scheduled = not options["date"] and not options["dry_run"]
+        keep = settings.SHADOW_SITE and not options["date"]  # the night's chain; a run for another day isn't part of it
         if scheduled:
             heartbeat.ping(self.job, "start")
         capture = effects = None
         try:
-            with dry_run(options["dry_run"]) as fake:
+            with dry_run(options["dry_run"], keep=keep) as fake:
                 if settings.SHADOW_SITE:  # note what it would do, for the comparison with legacy (08 §8.3)
                     from apps.shadow.capture import Capture
 
                     capture = Capture()
                 results = self.run(today)
                 if capture is not None:
-                    effects = capture.collect()  # before the dry run's changes are rolled back
+                    effects = capture.collect()
         except Exception as error:
             if scheduled:
                 heartbeat.ping(self.job, "fail", f"{type(error).__name__}; see the job's log")
             raise
-        prefix = "Dry run (nothing changed): " if options["dry_run"] else ""
+        prefix = ("Dry run (nothing sent): " if keep else "Dry run (nothing changed): ") if options["dry_run"] else ""
         summary = ", ".join(f"{key} {value}" for key, value in results.items()) or "nothing to do"
         line = f"{prefix}{self.help.split('.')[0]} for {today}: {summary}"
         self.stdout.write(line)

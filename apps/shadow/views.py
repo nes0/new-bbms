@@ -27,5 +27,5 @@ def report(request, pk):
     for section in found.sections:
         columns = list(section["rows"][0]) if section["rows"] else []
         rows = [[row.get(c) for c in columns] for row in section["rows"]]
-        sections.append({**section, "columns": columns, "table": rows})
+        sections.append({"explained": 0, **section, "columns": columns, "table": rows})
     return render(request, "shadow/report.html", {"report": found, "sections": sections})

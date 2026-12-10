@@ -1,9 +1,10 @@
 """
 What a billing job on the shadow site would have done (spec 08 §8.3).
 
-The shadow's billing jobs always run as dry runs: their changes are rolled back at the end. Just before that, `Capture`
-notes their effects (the charges and payments they created, and the changes to members' status, paid-until date and
-payment method), naming members by their legacy id so the record still means something after the next nightly copy.
+The shadow's billing jobs always run as dry runs: nothing is sent, and their changes last only until the morning's
+copy replaces them (so the night's jobs build on each other, as they would live). `Capture` notes their effects (the
+charges and payments they created, and the changes to members' status, paid-until date and payment method), naming
+members by their legacy id so the record still means something after the next nightly copy.
 """
 
 from django.db.models import Max

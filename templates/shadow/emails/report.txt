@@ -4,7 +4,7 @@ It covers {% if report.covers_from %}{{ report.covers_from|date:"j M H:i" }}{% e
 The full report (admins only):
 {{ site_url }}/shadow/reports/{{ report.pk }}/
 {% for section in sections %}
-== {{ section.title }}: {{ section.matched }} matched, {{ section.differences }} differ{{ section.differences|pluralize:"s," }}
+== {{ section.title }}: {{ section.matched }} matched, {{ section.differences }} differ{{ section.differences|pluralize:"s," }}{% if section.explained %}, {{ section.explained }} explained{% endif %}
 {% for note in section.notes %}   {{ note }}
 {% endfor %}{% for line in section.lines %} - {{ line }}
 {% endfor %}{% if section.differences > section.lines|length %} ... and {{ section.differences|add:0 }} in all (see the full report)

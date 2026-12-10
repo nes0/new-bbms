@@ -30,18 +30,41 @@ def member_snapshot():
     }
 
 
+def snapshot_to_json(snapshot):
+    return {str(key): fields for key, fields in snapshot.items()}
+
+
+def snapshot_from_json(data):
+    """JSON keys are strings: legacy ids back to numbers, as `member_key` makes them."""
+    return {int(key) if key.isdigit() else key: fields for key, fields in data.items()}
+
+
 def _plain(value):
     return value.isoformat() if hasattr(value, "isoformat") else value
 
 
 def _section(title, matched, rows, notes=(), differences=None):
+    """Rows with an "explained" note (a change made in legacy during the day, say) are listed but not counted as
+    differences: `explained` counts them."""
+    explained = sum(1 for row in rows if row.get("explained"))
+    rows = sorted(rows, key=lambda row: bool(row.get("explained")))  # the unexplained first (a stable sort)
     return {
         "title": title,
         "matched": matched,
-        "differences": len(rows) if differences is None else differences,
+        "differences": len(rows) - explained if differences is None else differences,
+        "explained": explained,
         "rows": rows[:MAX_ROWS],
         "notes": list(notes),
     }
+
+
+def _status_changed(who, before, after):
+    """Why a member's taps may differ: legacy changed their membership during the day (the shadow's copy is from the
+    morning before)."""
+    old, new = (before or {}).get(who), (after or {}).get(who)
+    if old and new and old["status"] != new["status"]:
+        return f"membership changed in legacy during the day ({old['status']} → {new['status']})"
+    return ""
 
 
 # -- Doors and machines -----------------------------------------------------------------------------------------------
@@ -68,10 +91,18 @@ def _legacy_answer(event):
     return "refused", event.reason.replace("legacy_", "")
 
 
-def doors(mirrored, since, until):
-    """Every tap in legacy's log in the window, set against the shadow's answer to the same request."""
+def doors(mirrored, since, until, before=None, after=None):
+    """Every tap in legacy's log in the window, set against the shadow's answer to the same request. A difference
+    that comes from a change made in legacy during the day (a fob issued, a membership changed) is explained."""
     from apps.access.decisions import REPEAT_WINDOW, find_fob
     from apps.access.models import AccessEvent
+
+    fobs = {}  # fob id: (member's key, issued during the day)
+
+    def explain(fob, who):
+        if fob is not None and fob.issued_at is not None and fob.issued_at >= since:
+            return "fob issued in legacy during the day"
+        return _status_changed(who, before, after)
 
     shadow = []  # (request, fob id or None)
     unknown = 0
@@ -85,6 +116,8 @@ def doors(mirrored, since, until):
         if fob is None and request.status == 404:
             unknown += 1  # an unknown fob (the door tries up to 13 guesses each tap): legacy doesn't log these
             continue
+        if fob is not None:
+            fobs[fob.pk] = fob
         shadow.append([request, fob.pk if fob else None, False])
     shadow.sort(key=lambda item: item[0].received_at)  # legacy's entries take the earliest copies of each tap
 
@@ -119,6 +152,7 @@ def doors(mirrored, since, until):
                     "member": member,
                     "legacy": " ".join(filter(None, legacy)),
                     "shadow": "(no copy of this request)",
+                    "explained": "",
                 }
             )
             continue
@@ -134,6 +168,7 @@ def doors(mirrored, since, until):
                 "member": member,
                 "legacy": " ".join(filter(None, legacy)),
                 "shadow": " ".join(filter(None, answer)),
+                "explained": explain(event.fob, member),
             }
         )
     # The door sends up to 13 guesses per tap, and a fob held at the reader is read again every second: copies of the
@@ -151,15 +186,17 @@ def doors(mirrored, since, until):
         ):
             repeats += 1
             continue
-        shadow_only.append(request)
-    for request in shadow_only:
+        shadow_only.append((request, fobs.get(fob)))
+    for request, fob in shadow_only:
+        member = fob.member.legacy_id if fob is not None else None
         rows.append(
             {
                 "when": _plain(request.received_at),
                 "device": request.device_id,
-                "member": None,
+                "member": member,
                 "legacy": "(not in legacy's log)",
                 "shadow": " ".join(filter(None, _shadow_answer(request))),
+                "explained": explain(fob, member),
             }
         )
     notes = [
@@ -213,9 +250,27 @@ def payments(runs, since, until):
 # -- Members ----------------------------------------------------------------------------------------------------------
 
 
-def members(runs, before):
-    """Changes to members' status, paid-until date and payment method: the shadow's predictions against legacy's."""
-    after = member_snapshot()
+def _paid_out_of_sight(since, until):
+    """{member's key: how} for members who paid legacy during the day in a way the shadow can't see (it gets copies of
+    GoCardless's and PayPal's webhooks only): by card, cash, standing order, or as recorded by an admin."""
+    from apps.payments.models import Payment
+
+    seen_by_shadow = (Payment.Source.GOCARDLESS, Payment.Source.PAYPAL, Payment.Source.BALANCE)
+    paid = {}
+    for p in (
+        Payment.objects.filter(created_at__gte=since, created_at__lte=until, member__isnull=False)
+        .exclude(source__in=seen_by_shadow)
+        .select_related("member")
+    ):
+        paid[member_key(p.member.legacy_id, p.member_id)] = p.get_source_display().lower()
+    return paid
+
+
+def members(runs, before, after=None, since=None, until=None):
+    """Changes to members' status, paid-until date and payment method: the shadow's predictions against legacy's. A
+    change legacy made after a payment the shadow can't see (a card payment, say) is explained."""
+    after = member_snapshot() if after is None else after
+    out_of_sight = _paid_out_of_sight(since, until) if since and until else {}
     predicted = {}
     for run in sorted(runs, key=lambda r: r.ran_at):
         for change in run.effects.get("members", []):
@@ -243,6 +298,9 @@ def members(runs, before):
                 "was": legacy_change[0] if legacy_change else (before.get(who) or {}).get(field),
                 "shadow": shadow_new if key in predicted else "(no change)",
                 "legacy": legacy_change[1] if legacy_change else "(no change)",
+                "explained": f"paid in legacy during the day ({out_of_sight[who]})"
+                if legacy_change and key not in predicted and who in out_of_sight
+                else "",
             }
         )
     notes = [
@@ -337,13 +395,55 @@ def credit(differences, members_counted):
     return _section("Credit balance against legacy's cached balance", members_counted - len(rows), rows)
 
 
+# -- Device response times --------------------------------------------------------------------------------------------
+
+SLOW_MS = 1000  # an answer slower than this is listed: the door waits for it
+
+
+def response_times(mirrored, since, until):
+    """How long the shadow took to answer the devices' copied requests (its own time, not the network's), by device
+    and kind of request. Answers slower than SLOW_MS are listed: before the devices are switched over (08 §8.3)."""
+    groups = defaultdict(list)
+    rows = []
+    for request in mirrored:
+        if not (request.mirrored and request.path.startswith("/acs/") and since <= request.received_at <= until):
+            continue
+        kind = "tap" if request.path.startswith("/acs/activity") or request.path.startswith("/acs/status") else "other"
+        if request.path.startswith("/acs/node/"):
+            kind = request.path.split("?")[0].rsplit("/", 1)[-1]  # heartbeat, boot
+        groups[(request.device_id or "?", kind)].append(request.duration_ms)
+        if request.duration_ms > SLOW_MS:
+            rows.append(
+                {
+                    "when": _plain(request.received_at),
+                    "device": request.device_id,
+                    "request": request.path.split("?")[0],
+                    "ms": request.duration_ms,
+                }
+            )
+    notes = []
+    for (device, kind), times in sorted(groups.items()):
+        times.sort()
+        p95 = times[min(len(times) - 1, int(len(times) * 0.95))]
+        notes.append(
+            f"{device} {kind}: {len(times)} answered, median {times[len(times) // 2]} ms, 95% within {p95} ms, "
+            f"slowest {times[-1]} ms"
+        )
+    if not notes:
+        notes.append("No copied device requests in this period.")
+    matched = sum(len(times) for times in groups.values()) - len(rows)
+    return _section(f"Device response times (over {SLOW_MS} ms listed)", matched, rows, notes)
+
+
 def build(*, since, until, before, mirrored, runs, credit_differences, members_counted):
     """All the sections, and the total number of differences."""
+    after = member_snapshot()
     sections = [
-        doors(mirrored, since, until),
+        doors(mirrored, since, until, before, after),
         payments(runs, since, until),
-        members(runs, before),
+        members(runs, before, after, since, until),
         credit(credit_differences, members_counted),
         webhook_events(runs),
+        response_times(mirrored, since, until),
     ]
     return sections, sum(s["differences"] for s in sections)
