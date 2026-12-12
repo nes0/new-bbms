@@ -253,8 +253,9 @@ own SMTP login, with the counts and first differences and a link to the full rep
 
 **Explained differences** (added 2026-12-10): a door or members difference that comes from a change made in legacy
 during the day is listed with the reason but not counted: a fob issued after the copy was made, a membership changed
-in legacy (for a tap), or a change following a payment the shadow can't see (card, cash, standing order, recorded
-by an admin).
+in legacy (for a tap), a change following a payment the shadow can't see (card, cash, standing order, recorded
+by an admin), or a GoCardless payment a member made on legacy's pages (a credit top-up, an induction fee: added
+2026-12-12).
 
 Expected noise to explain rather than fix: the shadow's copy is from the morning before, so changes made in legacy
 during the day show as legacy only; legacy's jobs run on UTC and the shadow's on London time; the shadow makes charges

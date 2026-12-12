@@ -315,14 +315,15 @@ def members(runs, before, after=None, since=None, until=None):
 WEBHOOK_JOBS = {"gocardless_webhook": "GoCardless", "paypal_ipn": "PayPal"}
 
 
-def webhook_events(runs):
+def webhook_events(runs, since=None, until=None):
     """The payment providers' events copied to the shadow (apps/shadow/rehearse.py): those it couldn't make sense of
     are listed. What the others would have changed is in the payments and members sections, with the billing jobs'.
 
     A payment legacy's own billing created overnight can't be known to the shadow (its copy is from the morning
     before), so its "created" event comes in unknown. The fresh copy shows whose it is: if the shadow's billing took a
     Direct Debit from the same member, it's counted as matched (the amounts are compared under subscription
-    payments)."""
+    payments). One a member made on legacy's pages during the day (a credit top-up, an induction fee) is explained:
+    the shadow never sees those pages."""
     from apps.payments.models import Payment
 
     unknown = {
@@ -332,12 +333,21 @@ def webhook_events(runs):
         for event in run.effects.get("events", [])
         if not event.get("handled")
     }
-    owners = {
-        p.source_id: member_key(p.member.legacy_id, p.member_id)
+    known = {
+        p.source_id: p
         for p in Payment.objects.filter(source_id__in=unknown - {None, ""}, member__isnull=False).select_related(
             "member"
         )
     }
+    owners = {source_id: member_key(p.member.legacy_id, p.member_id) for source_id, p in known.items()}
+
+    def made_on_legacys_pages(payment):
+        if payment is None or since is None or until is None or payment.reason == Payment.Reason.SUBSCRIPTION:
+            return ""
+        if since <= payment.created_at <= until:
+            return f"made in legacy during the day ({payment.get_reason_display().lower()})"
+        return ""
+
     billed_by_dd = {
         p["member"]
         for run in runs
@@ -367,6 +377,9 @@ def webhook_events(runs):
                     "member": event.get("member") if event.get("member") is not None else owner,
                     "resource": event.get("resource", ""),
                     "shadow": event.get("outcome", ""),
+                    "explained": made_on_legacys_pages(known.get(event.get("resource")))
+                    if event["event"] == "payments created"
+                    else "",
                 }
             )
     notes = [
@@ -443,7 +456,7 @@ def build(*, since, until, before, mirrored, runs, credit_differences, members_c
         payments(runs, since, until),
         members(runs, before, after, since, until),
         credit(credit_differences, members_counted),
-        webhook_events(runs),
+        webhook_events(runs, since, until),
         response_times(mirrored, since, until),
     ]
     return sections, sum(s["differences"] for s in sections)

@@ -139,3 +139,22 @@ class ReportTests(WebhookTestCase):
         self.assertEqual((section["matched"], section["differences"]), (1, 1))
         self.assertEqual((section["rows"][0]["resource"], section["rows"][0]["member"]), ("PM-OLD-STYLE", 4401))
         self.assertIn("1 payment(s) created by legacy's billing", " ".join(section["notes"]))
+
+    def test_a_payment_a_member_made_on_legacys_pages_during_the_day_is_explained(self):
+        now = timezone.now()
+        who = Member.objects.create_user("m4402@example.com", None, legacy_id=4402)
+        Payment.objects.create(
+            member=who, reason="balance", source="gocardless-variable", status="pending", amount_pence=2500,
+            source_id="PM-TOP-UP", created_at=now - timedelta(hours=3),
+        )  # fmt: skip
+        unknown = {"handled": False, "member": None, "outcome": "not a payment BBMS knows"}
+        runs = [
+            ShadowJobRun.objects.create(
+                job="gocardless_webhook", run_for=now.date(), ran_at=now - timedelta(hours=3),
+                effects={"events": [{"event": "payments created", "resource": "PM-TOP-UP", **unknown}]},
+            )
+        ]  # fmt: skip
+        section = compare.webhook_events(runs, now - timedelta(days=1), now)
+        self.assertEqual((section["differences"], section["explained"]), (0, 1))
+        self.assertEqual(section["rows"][0]["explained"], "made in legacy during the day (credit top-up)")
+        self.assertEqual(section["rows"][0]["member"], 4402)

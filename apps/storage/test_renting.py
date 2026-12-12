@@ -1,10 +1,11 @@
 """Members renting and giving up lockers themselves, and notice of a higher default rent (spec 06 §6.2)."""
 
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from unittest import mock
 
 from django.contrib.auth.models import Group
 from django.core import mail
+from django.utils import timezone
 
 from apps.billing import billing, gocardless
 from apps.billing.models import Charge
@@ -133,6 +134,10 @@ class FirstRentTests(RentingTestCase):
     def test_then_the_full_rent_on_each_payment_day(self):
         who = payer(DD)
         rental, _ = self.rent_it(who)
+        # rented on the (mocked) day, not on the real clock's: a rental counts for charges from the day it started
+        LockerRental.objects.filter(pk=rental.pk).update(
+            started_at=timezone.make_aware(datetime.combine(TODAY - timedelta(days=7), time(12)))
+        )
         first = Charge.objects.get(rental=rental)
         self.assertEqual(billing.amount_for(first), 187)  # never recomputed as a full month
         billing.create_charges(TODAY - timedelta(days=7))
