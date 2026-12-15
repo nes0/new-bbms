@@ -1181,6 +1181,35 @@ class Importer:
         )
         if count:
             self.report.note(f"{count} due charge(s) whose payment had failed or was cancelled imported as failed")
+        self._fail_charges_tried_too_often()
+
+    def _fail_charges_tried_too_often(self):
+        """A charge legacy has tried more often than the new system would (its first attempt and `dd_retries` retries,
+        03 §3.6) is failed, even with another of legacy's weekly attempts on its way: the new system would have given
+        up on it, and suspended the member after their grace period. If that attempt does come through, its payment
+        still marks the charge paid."""
+        from django.db.models import Count, Q
+
+        from apps.site_settings.models import SiteSettings
+
+        allowed = 1 + SiteSettings.load().dd_retries
+        tried = (
+            Charge.objects.filter(
+                kind=Charge.Kind.SUBSCRIPTION,
+                status__in=(Charge.Status.DUE, Charge.Status.PROCESSING),
+                legacy_id__isnull=False,
+            )
+            .annotate(failures=Count("payments", filter=Q(payments__status=Payment.Status.FAILED)))
+            .filter(failures__gte=allowed)
+        )
+        count = Charge.objects.filter(pk__in=list(tried.values_list("pk", flat=True))).update(
+            status=Charge.Status.FAILED
+        )
+        if count:
+            self.report.note(
+                f"{count} subscription charge(s) legacy had tried {allowed} or more times imported as failed (the new "
+                "system tries once and retries as its settings say, then the member pays another way)"
+            )
 
     def _paid_until_from_charges(self):
         """Paid-until no later than the new system would have it (08 §8.2): the first unpaid subscription charge since
@@ -1230,7 +1259,11 @@ class Importer:
         if overdue:
             self.report.note(
                 "Unpaid beyond their grace period, though legacy has them paid up (suspended at the first membership "
-                "check): " + ", ".join(f"{m.legacy_id} (since {m.subscription_expires})" for m in overdue)
+                "check): "
+                + ", ".join(
+                    f"{m.legacy_id} (since {m.subscription_expires})"
+                    for m in sorted(overdue, key=lambda m: m.legacy_id or 0)
+                )
             )
 
     def _link_induction_payments(self):

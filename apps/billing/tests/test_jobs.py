@@ -150,6 +150,45 @@ class BillDirectDebitTests(BillingTestCase):
         self.assertEqual(Charge.objects.get().status, "due")
 
 
+class OnItsWayTests(BillingTestCase):
+    """A Direct Debit on its way extends paid-until a month past its charge date (03 §3.3), but not past an earlier
+    month that's still unpaid."""
+
+    def charge(self, who, month, status):
+        return Charge.objects.create(member=who, charge_date=date(2026, month, 10), status=status, amount_pence=2500)
+
+    def test_a_month_on_from_the_charge_date(self):
+        who = payer(subscription_expires=date(2026, 11, 10))
+        self.charge(who, 10, Charge.Status.PAID)
+        membership.charge_processing(self.charge(who, 11, Charge.Status.DUE))
+        who.refresh_from_db()
+        self.assertEqual(who.subscription_expires, date(2026, 12, 10))
+
+    def test_not_past_an_earlier_charge_that_failed(self):
+        who = payer(subscription_expires=date(2026, 11, 10))
+        self.charge(who, 10, Charge.Status.PAID)
+        self.charge(who, 11, Charge.Status.FAILED)
+        membership.charge_processing(self.charge(who, 12, Charge.Status.DUE))
+        who.refresh_from_db()
+        self.assertEqual(who.subscription_expires, date(2026, 11, 10))
+
+    def test_an_earlier_charge_on_its_way_covers_its_own_month_only(self):
+        who = payer(subscription_expires=date(2026, 11, 10))
+        self.charge(who, 10, Charge.Status.PAID)
+        self.charge(who, 11, Charge.Status.PROCESSING)
+        membership.charge_processing(self.charge(who, 12, Charge.Status.DUE))
+        who.refresh_from_db()
+        self.assertEqual(who.subscription_expires, date(2026, 12, 10))
+
+    def test_an_old_failed_charge_since_paid_for_doesnt_count(self):
+        who = payer(subscription_expires=date(2026, 11, 10))
+        self.charge(who, 9, Charge.Status.FAILED)  # years of legacy history can hold one
+        self.charge(who, 10, Charge.Status.PAID)
+        membership.charge_processing(self.charge(who, 11, Charge.Status.DUE))
+        who.refresh_from_db()
+        self.assertEqual(who.subscription_expires, date(2026, 12, 10))
+
+
 class ActivateTests(BillingTestCase):
     def test_direct_debit_payer_is_billed_straight_away(self):
         new = payer(status=Member.Status.SETTING_UP)

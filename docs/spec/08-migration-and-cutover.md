@@ -116,6 +116,10 @@ Choices made in the script (change them there if the trustees decide otherwise):
   unpaid for two months, another since September). The report counts the members moved back, and lists those whose
   paid-until is then further back than their grace period: the new system suspends them at its first membership
   check, where legacy would have kept them active. ❓ Trustees: check that list at cutover.
+- **A charge legacy has tried more often than the new system would** (its first attempt and the `dd_retries`
+  retries, 03 §3.6) is imported as **failed**, even with another of legacy's weekly attempts on its way (added
+  2026-12-12): the new system would have given up and suspended the member after their grace period, then marked
+  them left. If that attempt does come through, it still marks the charge paid.
 - Equipment charged per gram or per page has its usage cost set to 0 (per hour only), and is listed.
 - Members paying by old-style GoCardless are imported with **no payment method** and listed by legacy id: move
   them to Direct Debit before cutover. PayPal payers keep payment method `paypal`, and legacy's `secondary_email`

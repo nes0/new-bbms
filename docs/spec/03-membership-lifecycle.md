@@ -157,7 +157,10 @@ or `cancelled` (member left). In legacy a failed payment sent it back to `due` (
 `processing` while GoCardless retries and becomes `failed` if the retries fail (3.6).
 
 Paying a charge extends `subscription_expires` to **payment date + 1 month** and sets the member `active`.
-A charge going to `processing` already extends the expiry to **charge date + 1 month** (Direct Debit takes days to clear).
+A charge going to `processing` already extends the expiry to **charge date + 1 month** (Direct Debit takes days to clear),
+but **not past an earlier subscription charge that's still unpaid** (since the last paid one): a later month's
+Direct Debit on its way doesn't cover an earlier month (added 2026-12-12: legacy kept members who stopped paying
+active for months this way).
 
 ## 3.4 Activation ("ensure membership active")
 

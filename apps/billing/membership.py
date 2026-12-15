@@ -125,11 +125,34 @@ def rejoin(member):
 
 
 def charge_processing(charge: Charge):
-    """A Direct Debit is on its way: membership is extended to the charge date + 1 month (03 §3.3)."""
+    """A Direct Debit is on its way: membership is extended to the charge date + 1 month (03 §3.3), but not past an
+    earlier subscription charge that's still unpaid (a later month's payment on its way doesn't cover an earlier
+    one)."""
     charge.status = Charge.Status.PROCESSING
     charge.save(update_fields=["status"])
     if charge.kind == Charge.Kind.SUBSCRIPTION:
-        extend_expiry(charge.member, add_month(charge.charge_date))
+        extend_expiry(charge.member, covered_until(charge.member))
+
+
+def covered_until(member) -> date | None:
+    """How far the member's subscription charges cover them (03 §3.3): to their first unpaid charge since the last paid
+    one, or a month after it if that one's Direct Debit is on its way. The legacy import uses the same rule (08 §8.2).
+    """
+    last_paid = (
+        member.charges.filter(kind=Charge.Kind.SUBSCRIPTION, status=Charge.Status.PAID)
+        .order_by("-charge_date")
+        .values_list("charge_date", flat=True)
+        .first()
+    )
+    unpaid = member.charges.filter(
+        kind=Charge.Kind.SUBSCRIPTION, status__in=(Charge.Status.DUE, Charge.Status.PROCESSING, Charge.Status.FAILED)
+    )
+    if last_paid:
+        unpaid = unpaid.filter(charge_date__gt=last_paid)
+    first = unpaid.order_by("charge_date").first()
+    if first is None:
+        return add_month(last_paid) if last_paid else None
+    return add_month(first.charge_date) if first.status == Charge.Status.PROCESSING else first.charge_date
 
 
 def charge_paid(charge: Charge, paid_on: date):

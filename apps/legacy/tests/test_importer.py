@@ -750,6 +750,8 @@ class PaidUntilTests(TestCase):
             user(8, "stuck@example.com", payment_method=dd, subscription_expires=datetime(2025, 5, 10)),
             # April's Direct Debit failed, and legacy hasn't moved paid-until back
             user(11, "failed@example.com", payment_method=dd, subscription_expires=datetime(2025, 5, 10)),
+            # February's charge failed twice, and legacy has asked a third time
+            user(12, "retried@example.com", payment_method=dd, subscription_expires=datetime(2025, 5, 10)),
             user(9, "paid@example.com", payment_method=dd, subscription_expires=datetime(2025, 4, 10)),
             user(10, "past@example.com", status="left", subscription_expires=datetime(2025, 5, 10)),
         ]
@@ -764,6 +766,12 @@ class PaidUntilTests(TestCase):
             charge(27, 10, 4, "due"),
             charge(28, 11, 3, "paid"),
             charge(29, 11, 4, "failed"),
+            charge(30, 12, 1, "paid"),
+            charge(31, 12, 2, "processing"),
+        ]
+        tables["payments"] += [
+            payment(130 + n, 12, "subscription", dd, 20.0, ref="31", status=status)
+            for n, status in enumerate(("failed", "failed", "pending"))
         ]
         now = datetime(2025, 4, 12, 9, tzinfo=timezone.get_current_timezone())
         cls.output = "\n".join(Importer(ListSource(tables), now=now).run().lines())
@@ -775,13 +783,23 @@ class PaidUntilTests(TestCase):
         self.assertEqual(self.expires(7), "2025-05-10")  # on its way: a month after its charge date, as legacy has it
         self.assertEqual(self.expires(8), "2025-03-10")  # February's on its way again, March's unpaid
         self.assertEqual(self.expires(11), "2025-04-10")  # within the grace period: still active
+        self.assertEqual(self.expires(12), "2025-02-10")  # tried too often: failed, not on its way
         self.assertEqual(self.expires(9), "2025-04-10")  # paid up: unchanged
         self.assertEqual(self.expires(10), "2025-05-10")  # left: left alone
         self.assertIn("member(s) paid until their first unpaid charge", self.output)
 
     def test_members_unpaid_beyond_their_grace_period_are_listed(self):
-        self.assertIn("suspended at the first membership check): 8 (since 2025-03-10)", self.output)
+        self.assertIn(
+            "suspended at the first membership check): 8 (since 2025-03-10), 12 (since 2025-02-10)", self.output
+        )
         self.assertNotIn("11 (since", self.output)
+
+    def test_a_charge_legacy_tried_more_often_than_the_new_system_would_is_failed(self):
+        from apps.billing.models import Charge
+
+        self.assertEqual(Charge.objects.get(legacy_id=31).status, "failed")
+        self.assertEqual(Charge.objects.get(legacy_id=21).status, "processing")  # tried once, on its way
+        self.assertIn("1 subscription charge(s) legacy had tried 2 or more times imported as failed", self.output)
 
 
 class ImportOptionsTests(TestCase):
