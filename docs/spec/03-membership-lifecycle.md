@@ -211,8 +211,8 @@ The legacy 03:00 `update-balances` job is not needed: credit is calculated from 
 **`check-memberships` passes:**
 1. **payment-warning** members past expiry: if they have no paid charge, or their paid-until date is more than 2 days before the grace cut-off → **left**.
 2. **suspended** members: if a paid charge now covers a later date → **re-activate** to that date; otherwise, once they've
-   been suspended for **30 days** (a setting; decided 2026-11-07, provisionally) → **left**. Legacy marked them left the
-   next morning.
+   been suspended for **30 days** (a setting, at least 2 days; decided 2026-11-07, confirmed 2026-12-15) → **left**.
+   Legacy marked them left the next morning.
 3. **leaving** members (not honorary) past expiry → **left**.
 4. **active** members (not honorary) whose expiry is missing or before the grace cut-off: if a paid charge covers a later date → extend; otherwise → **suspended**.
 
@@ -220,7 +220,8 @@ The legacy 03:00 `update-balances` job is not needed: credit is calculated from 
 
 In the legacy system pass 2 ran the morning after pass 4, so an unpaid member was **suspended for one day and then
 marked left**. The new system keeps them suspended (no access, Direct Debit kept) for 30 days first, so a late
-payment simply re-activates them.
+payment simply re-activates them **as they were, lockers included**: a locker is only released when the member
+leaves (confirmed 2026-12-15).
 
 **Failed Direct Debits** (decided 2026-11-07, provisionally): **never re-billed nightly** (legacy put the charge back
 to `due`, so it was billed again at every 01:30 run). How retries happen is an **admin setting**:

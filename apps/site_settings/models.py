@@ -151,8 +151,8 @@ class SiteSettings(models.Model):
     suspended_to_left_days = models.PositiveIntegerField(
         "suspended members are marked as left after (days)",
         default=30,
-        validators=[MinValueValidator(1), MaxValueValidator(366)],
-        help_text="A payment before then re-activates them (03 §3.6).",
+        validators=[MinValueValidator(2), MaxValueValidator(366)],
+        help_text="At least 2. A late subscription payment before then re-activates them, lockers and all (03 §3.6).",
     )
 
     class RetryMode(models.TextChoices):

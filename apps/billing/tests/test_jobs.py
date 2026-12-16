@@ -262,6 +262,25 @@ class CheckMembershipsTests(BillingTestCase):
         unpaid.refresh_from_db()
         self.assertEqual((unpaid.status, unpaid.payment_day), ("left", None))
 
+    def test_a_late_payment_while_suspended_reinstates_them_with_their_locker(self):
+        late = payer()
+        rental = self.rent_locker(late)  # rented while active, then suspended for not paying
+        Member.objects.filter(pk=late.pk).update(
+            status=Member.Status.SUSPENDED, suspended_at=self.now - timedelta(days=20)
+        )
+        late.refresh_from_db()
+        failed = Charge.objects.create(member=late, charge_date=TODAY - timedelta(days=20), status="failed")
+        membership.charge_paid(failed, TODAY)  # paid by card, say, or a retried Direct Debit confirmed
+        late.refresh_from_db()
+        rental.refresh_from_db()
+        self.assertEqual(
+            (late.status, late.suspended_at, late.subscription_expires), ("active", None, date(2027, 1, 10))
+        )
+        self.assertIsNone(rental.ended_at)
+        self.check(TODAY + timedelta(days=15))  # past the 30 days the suspension would have lasted
+        late.refresh_from_db()
+        self.assertEqual(late.status, "active")
+
     def test_suspended_without_a_date_starts_the_30_days_now(self):
         imported = payer(status=Member.Status.SUSPENDED)
         self.check()
