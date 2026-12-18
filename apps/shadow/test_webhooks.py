@@ -54,8 +54,9 @@ class GoCardlessOnTheShadowTests(WebhookTestCase):
         self.assertEqual(MirroredRequest.objects.get().path, "/gocardless/webhook")
 
         section = compare.webhook_events([run])
-        self.assertEqual((section["matched"], section["differences"]), (1, 2))
-        self.assertEqual([row["resource"] for row in section["rows"]], ["PM-OLD-STYLE", "PM-UNKNOWN"])
+        self.assertEqual((section["matched"], section["differences"], section["explained"]), (1, 1, 1))
+        self.assertEqual([row["resource"] for row in section["rows"]], ["PM-UNKNOWN", "PM-OLD-STYLE"])
+        self.assertEqual(section["rows"][1]["explained"], compare.OLD_STYLE)
         self.assertIn("GoCardless 1", section["notes"][0])
 
     def test_a_bad_signature_is_still_refused(self):

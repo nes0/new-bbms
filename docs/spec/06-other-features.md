@@ -126,7 +126,7 @@ Boxes and lockers follow **different rules** (decided 2026-11-06).
 - **Monthly billing:** locker rent is billed on the member's **payment day** by the nightly billing job (03 §3.6),
   alongside their subscription. A Direct Debit member gets **one** GoCardless payment per payment day covering
   their subscription and rent, so they see one debit and pay at most one failure fee. Honorary members, who pay no
-  subscription, still pay locker rent.
+  subscription, still pay locker rent, and so do suspended members, who keep their lockers (decided 2026-12-17).
 - **Unpaid rent:** if a rent payment fails, the member and the storage team are notified and it's retried as the
   Direct Debit retry policy says (03 §3.6). ❓ Suggested: after **30 days** unpaid, the storage team may empty the
   locker and release it.

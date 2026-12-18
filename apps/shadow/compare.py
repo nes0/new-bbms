@@ -12,7 +12,9 @@ and members sections include what the copied webhooks would have changed (apps/s
 
 import json
 from collections import Counter, defaultdict
-from datetime import timedelta
+from datetime import date, timedelta
+
+from django.db.models import Count
 
 from apps.shadow.capture import MEMBER_FIELDS, member_key
 
@@ -212,6 +214,51 @@ def doors(mirrored, since, until, before=None, after=None):
 # -- Billing ----------------------------------------------------------------------------------------------------------
 
 
+# Known differences between legacy and the new system, labelled in the report rather than counted (see each section).
+OLD_STYLE = "an old-style GoCardless subscription: legacy's to run until cutover; the shadow ignores it (08 §8.2)"
+RETRY = "legacy's weekly retry of an unpaid month: the new system stops after its own retries (03 §3.6)"
+KEPT_ACTIVE = (
+    "legacy keeps a member active while it retries each week (a legacy bug); the new system suspends (03 §3.5)"
+)
+FROM_CREDIT = "a PayPal payer's month taken from their credit: legacy waits for PayPal (03 §3.6)"
+SUSPENSION = "legacy ends a suspension the next night; here it lasts {days} days (03 §3.6)"
+LEAVING = "legacy lets a leaving member go on their paid-until day; the new system the day after (03 §3.8)"
+
+
+def _old_style_payers(since):
+    """Members who paid by an old-style GoCardless subscription in the two months before `since`, or since."""
+    from apps.payments.models import Payment
+
+    recent = Payment.objects.filter(
+        source=Payment.Source.GOCARDLESS_OLD, member__isnull=False, created_at__gte=since - timedelta(days=62)
+    )
+    return {member_key(legacy_id, pk) for legacy_id, pk in recent.values_list("member__legacy_id", "member_id")}
+
+
+def _retried_by_legacy():
+    """Members with an unpaid subscription charge legacy has tried more than once (it retries weekly, for ever)."""
+    from apps.billing.models import Charge
+
+    retried = (
+        Charge.objects.filter(kind=Charge.Kind.SUBSCRIPTION)
+        .exclude(status__in=(Charge.Status.PAID, Charge.Status.CANCELLED))
+        .annotate(tries=Count("payments"))
+        .filter(tries__gte=2)
+    )
+    return {member_key(legacy_id, pk) for legacy_id, pk in retried.values_list("member__legacy_id", "member_id")}
+
+
+def _is_a_retry(payment):
+    return payment.charge_id is not None and payment.charge.payments.filter(created_at__lt=payment.created_at).exists()
+
+
+def _paypal_payers():
+    from apps.members.models import Member
+
+    payers = Member.objects.filter(payment_method=Member.PaymentMethod.PAYPAL)
+    return {member_key(legacy_id, pk) for legacy_id, pk in payers.values_list("legacy_id", "pk")}
+
+
 def payments(runs, since, until):
     """Subscription payments: what the shadow's billing would have taken from each member, against legacy."""
     from apps.payments.models import Payment
@@ -221,12 +268,24 @@ def payments(runs, since, until):
         for p in run.effects.get("payments", []):
             if p.get("reason") == Payment.Reason.SUBSCRIPTION:
                 shadow[p["member"]].append((p["amount_pence"], p["source"]))
-    legacy = defaultdict(list)
+    legacy, retries = defaultdict(list), defaultdict(list)
     taken = Payment.objects.filter(
         reason=Payment.Reason.SUBSCRIPTION, created_at__gte=since, created_at__lte=until, legacy_id__isnull=False
-    ).select_related("member")
+    ).select_related("member", "charge")
     for p in taken:
-        legacy[member_key(p.member.legacy_id if p.member else None, p.member_id)].append((p.amount_pence, p.source))
+        who = member_key(p.member.legacy_id if p.member else None, p.member_id)
+        legacy[who].append((p.amount_pence, p.source))
+        retries[who].append(_is_a_retry(p))
+    paypal = _paypal_payers()
+
+    def explain(who, mine, theirs):
+        if mine:
+            from_credit = not theirs and all(s == Payment.Source.BALANCE for _, s in mine) and who in paypal
+            return FROM_CREDIT if from_credit else ""
+        if all(s == Payment.Source.GOCARDLESS_OLD for _, s in theirs):
+            return OLD_STYLE
+        return RETRY if all(retries[who]) else ""
+
     rows, agree = [], 0
     for who in sorted(set(shadow) | set(legacy), key=str):
         mine, theirs = sorted(shadow.get(who, [])), sorted(legacy.get(who, []))
@@ -238,6 +297,7 @@ def payments(runs, since, until):
                 "member": who,
                 "shadow": ", ".join(f"£{a / 100:.2f} ({s})" for a, s in mine) or "nothing",
                 "legacy": ", ".join(f"£{a / 100:.2f} ({s})" for a, s in theirs) or "nothing",
+                "explained": explain(who, mine, theirs),
             }
         )
     billing_runs = [run for run in runs if run.job not in WEBHOOK_JOBS]
@@ -268,9 +328,23 @@ def _paid_out_of_sight(since, until):
 
 def members(runs, before, after=None, since=None, until=None):
     """Changes to members' status, paid-until date and payment method: the shadow's predictions against legacy's. A
-    change legacy made after a payment the shadow can't see (a card payment, say) is explained."""
+    change legacy made after a payment the shadow can't see (a card payment, say) is explained, as are the known
+    differences of rule (the labels above `payments`)."""
+    from apps.payments.models import Payment
+    from apps.site_settings.models import SiteSettings
+
     after = member_snapshot() if after is None else after
     out_of_sight = _paid_out_of_sight(since, until) if since and until else {}
+    old_style = _old_style_payers(since) if since else set()
+    retried = _retried_by_legacy()
+    from_credit = {
+        p["member"]
+        for run in runs
+        for p in run.effects.get("payments", [])
+        if p.get("reason") == Payment.Reason.SUBSCRIPTION and p.get("source") == Payment.Source.BALANCE
+    }
+    paypal = _paypal_payers()
+    days = SiteSettings.load().suspended_to_left_days
     predicted = {}
     for run in sorted(runs, key=lambda r: r.ran_at):
         for change in run.effects.get("members", []):
@@ -283,6 +357,27 @@ def members(runs, before, after=None, since=None, until=None):
         for field in MEMBER_FIELDS:
             if new[field] != old[field]:
                 actual[(who, field)] = (old[field], new[field])
+
+    def explain(who, field, shadow_new, legacy_change):
+        was = before.get(who) or {}
+        if who in old_style:
+            return OLD_STYLE
+        if legacy_change and not shadow_new and who in out_of_sight:
+            return f"paid in legacy during the day ({out_of_sight[who]})"
+        if shadow_new and not legacy_change and field == "subscription_expires" and who in from_credit & paypal:
+            return FROM_CREDIT
+        if field != "status":
+            return ""
+        if shadow_new == "suspended" and not legacy_change and who in retried:
+            return KEPT_ACTIVE
+        if legacy_change == ("suspended", "left") and not shadow_new:
+            return SUSPENSION.format(days=days)
+        if legacy_change == ("leaving", "left") and not shadow_new and since and until:
+            expires = was.get("subscription_expires")
+            if expires and since.date() <= date.fromisoformat(str(expires)) <= until.date():
+                return LEAVING
+        return ""
+
     rows, agree = [], 0
     for key in sorted(set(predicted) | set(actual), key=str):
         who, field = key
@@ -298,9 +393,7 @@ def members(runs, before, after=None, since=None, until=None):
                 "was": legacy_change[0] if legacy_change else (before.get(who) or {}).get(field),
                 "shadow": shadow_new if key in predicted else "(no change)",
                 "legacy": legacy_change[1] if legacy_change else "(no change)",
-                "explained": f"paid in legacy during the day ({out_of_sight[who]})"
-                if legacy_change and key not in predicted and who in out_of_sight
-                else "",
+                "explained": explain(who, field, key in predicted and shadow_new, legacy_change),
             }
         )
     notes = [
@@ -336,7 +429,7 @@ def webhook_events(runs, since=None, until=None):
     known = {
         p.source_id: p
         for p in Payment.objects.filter(source_id__in=unknown - {None, ""}, member__isnull=False).select_related(
-            "member"
+            "member", "charge"
         )
     }
     owners = {source_id: member_key(p.member.legacy_id, p.member_id) for source_id, p in known.items()}
@@ -347,6 +440,14 @@ def webhook_events(runs, since=None, until=None):
         if since <= payment.created_at <= until:
             return f"made in legacy during the day ({payment.get_reason_display().lower()})"
         return ""
+
+    def explain(event):
+        payment = known.get(event.get("resource"))
+        if "old-style" in event.get("outcome", "") or (payment and payment.source == Payment.Source.GOCARDLESS_OLD):
+            return OLD_STYLE
+        if payment and payment.reason == Payment.Reason.SUBSCRIPTION and _is_a_retry(payment):
+            return RETRY
+        return made_on_legacys_pages(payment) if event["event"] == "payments created" else ""
 
     billed_by_dd = {
         p["member"]
@@ -377,9 +478,7 @@ def webhook_events(runs, since=None, until=None):
                     "member": event.get("member") if event.get("member") is not None else owner,
                     "resource": event.get("resource", ""),
                     "shadow": event.get("outcome", ""),
-                    "explained": made_on_legacys_pages(known.get(event.get("resource")))
-                    if event["event"] == "payments created"
-                    else "",
+                    "explained": explain(event),
                 }
             )
     notes = [

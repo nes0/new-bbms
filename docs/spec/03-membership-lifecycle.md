@@ -192,7 +192,7 @@ All times Europe/London. Each must be **idempotent** and must **alert on failure
 
 | Time | Job | What it does |
 |---|---|---|
-| 01:00 | `create-todays-sub-charges` | Also creates a pending **locker rent** charge for each rented locker on the same dates (06 §6.2). For each date from **today+7 back to today**, for every billable member (`active`, not `honorary`) whose `payment_day` equals that date's day, create a `pending` charge if none exists for that date. |
+| 01:00 | `create-todays-sub-charges` | Also creates a pending **locker rent** charge for each rented locker on the same dates (06 §6.2), for `active`, `honorary` and `suspended` members (a suspended member keeps their locker and pays for it, decided 2026-12-17). For each date from **today+7 back to today**, for every billable member (`active`, not `honorary`) whose `payment_day` equals that date's day, create a `pending` charge if none exists for that date. |
 | 01:30 | `bill-members` | Bills subscription and **locker rent** charges together: Direct Debit payers get **one** GoCardless payment per payment day covering both; credit payers have both taken from credit. (1) Every `pending` charge dated today or earlier → `due`. (2) For each `due` charge: **balance** payers — if credit ≥ subscription, record a `subscription` payment from `balance` (marks the charge paid); otherwise, if their backup method is Direct Debit, bill that and email "trying DD", else email "payment failed". **gocardless-variable** payers — create a GoCardless payment for `monthly_subscription`, record it as `pending` against the charge (charge → `processing`). **paypal** payers (new, 04 §4.4) — taken from credit if there's enough (an early PayPal payment goes there); otherwise the charge waits for PayPal's payment, with no email. |
 | 02:00 | `calculate-equipment-fees` | Backstop: bill any finished, unbilled equipment sessions (sessions are normally charged when they end; 05 §5.4, §5.6). |
 | 06:00 | `check-memberships` | Four passes, in this order (below). |
@@ -262,7 +262,7 @@ while building (change them in the code if the trustees decide otherwise):
 - **Suspended members with no recorded suspension date** (imported ones) get today's date, so the 30 days start
   from the first check after cutover rather than marking them left at once.
 - **Leaving** (the member's "Leave", or a cancelled mandate) cancels the mandate at GoCardless and charges not yet
-  billed. Locker rent isn't charged while leaving; lockers are released when they become `left`.
+  billed. Locker rent isn't charged while leaving (it is while suspended, 2026-12-17); lockers are released when they become `left`.
 - **Becoming left** ends locker rentals, cancels charges not yet billed, clears the payment day, and emails the member
   and (if they had lockers or a paid box) the `storage` role.
 - **Honorary** members are never charged a subscription or suspended, but pay locker rent.

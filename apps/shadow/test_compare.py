@@ -225,7 +225,10 @@ class CompareTests(TestCase):
             )
         section = compare.payments([run], self.since, self.until)
         self.assertEqual((section["matched"], section["differences"]), (1, 1))
-        self.assertEqual(section["rows"][0], {"member": 8, "shadow": "£30.00 (balance)", "legacy": "£20.00 (balance)"})
+        self.assertEqual(
+            section["rows"][0],
+            {"member": 8, "shadow": "£30.00 (balance)", "legacy": "£20.00 (balance)", "explained": ""},
+        )
 
     def test_members_status_changes(self):
         member(7, status=Member.Status.SUSPENDED)  # legacy suspended Kim, as the shadow predicted
@@ -243,10 +246,88 @@ class CompareTests(TestCase):
             ]
         )
         section = compare.members([run], before)
-        self.assertEqual((section["matched"], section["differences"]), (1, 2))
+        self.assertEqual((section["matched"], section["differences"], section["explained"]), (1, 1, 1))
         rows = {row["member"]: row for row in section["rows"]}
         self.assertEqual((rows[8]["shadow"], rows[8]["legacy"]), ("(no change)", "left"))
+        self.assertIn("legacy ends a suspension the next night; here it lasts 30 days", rows[8]["explained"])
         self.assertEqual((rows[9]["shadow"], rows[9]["legacy"]), ("suspended", "(no change)"))
+        self.assertEqual(rows[9]["explained"], "")
+
+    def dd(self, who, when, charge, source=Payment.Source.GOCARDLESS, status=Payment.Status.PENDING, ref=""):
+        return Payment.objects.create(
+            member=who, amount_pence=2500, reason=Payment.Reason.SUBSCRIPTION, source=source, status=status,
+            charge=charge, legacy_id=abs(hash((who.pk, when))) % 10**8, source_id=ref, created_at=when,
+        )  # fmt: skip
+
+    def test_known_differences_of_rule_are_labelled_not_counted(self):
+        old, retried = member(7), member(8)
+        member(9, payment_method="paypal")
+        member(10, status=Member.Status.LEAVING)
+        today = timezone.localdate()
+        lapsed = Charge.objects.create(
+            member=retried, kind=Charge.Kind.SUBSCRIPTION, charge_date=today - timedelta(days=35),
+            amount_pence=2500, status=Charge.Status.FAILED,
+        )  # fmt: skip
+        self.dd(retried, NOW - timedelta(days=28), lapsed, status=Payment.Status.FAILED)
+        self.dd(retried, NOW - timedelta(hours=6), lapsed, ref="PM-RETRY")  # legacy's weekly retry, last night
+        self.dd(old, NOW - timedelta(hours=6), None, source=Payment.Source.GOCARDLESS_OLD, ref="PM-OLD")
+        run = self.run_with(
+            payments=[
+                {"member": 9, "reason": "subscription", "source": "balance", "amount_pence": 2500, "status": "paid"}
+            ],
+            members=[
+                {"member": 8, "field": "status", "old": "active", "new": "suspended"},
+                {"member": 9, "field": "subscription_expires", "old": "2026-12-01", "new": "2027-01-17"},
+            ],
+        )
+        payments = compare.payments([run], self.since, self.until)
+        self.assertEqual((payments["differences"], payments["explained"]), (0, 3))
+        labels = {row["member"]: row["explained"] for row in payments["rows"]}
+        self.assertEqual(labels, {7: compare.OLD_STYLE, 8: compare.RETRY, 9: compare.FROM_CREDIT})
+
+        expires = str(self.until.date())
+        row = {"status": "active", "subscription_expires": "2026-12-24", "payment_method": ""}
+        before = {
+            7: row,
+            8: {**row, "payment_method": "gocardless-variable"},
+            9: {**row, "subscription_expires": "2026-12-01", "payment_method": "paypal"},
+            10: {"status": "leaving", "subscription_expires": expires, "payment_method": ""},
+        }
+        after = {
+            7: {**row, "subscription_expires": "2026-12-17"},
+            8: before[8],
+            9: before[9],
+            10: {**before[10], "status": "left"},
+        }
+        section = compare.members([run], before, after, self.since, self.until)
+        self.assertEqual((section["differences"], section["explained"]), (0, 4))
+        labels = {row["member"]: row["explained"] for row in section["rows"]}
+        self.assertEqual(
+            labels, {7: compare.OLD_STYLE, 8: compare.KEPT_ACTIVE, 9: compare.FROM_CREDIT, 10: compare.LEAVING}
+        )
+
+    def test_old_style_and_retried_payments_events_are_labelled(self):
+        old, retried = member(7), member(8)
+        lapsed = Charge.objects.create(
+            member=retried, kind=Charge.Kind.SUBSCRIPTION, charge_date=timezone.localdate() - timedelta(days=35),
+            amount_pence=2500, status=Charge.Status.FAILED,
+        )  # fmt: skip
+        self.dd(retried, NOW - timedelta(days=28), lapsed, status=Payment.Status.FAILED)
+        self.dd(retried, NOW - timedelta(hours=6), lapsed, ref="PM-RETRY")
+        self.dd(old, NOW - timedelta(hours=6), None, source=Payment.Source.GOCARDLESS_OLD, ref="PM-OLD")
+        events = [
+            {"event": "payments created", "resource": "PM-RETRY", "outcome": "not a payment BBMS knows"},
+            {"event": "payments submitted", "resource": "PM-OLD", "outcome": "an old-style subscription's payment"},
+            {"event": "payments created", "resource": "PM-ELSE", "outcome": "not a payment BBMS knows"},
+        ]
+        run = ShadowJobRun.objects.create(
+            job="gocardless_webhook", run_for=timezone.localdate(), ran_at=NOW - timedelta(hours=5),
+            effects={"events": events},
+        )  # fmt: skip
+        section = compare.webhook_events([run], self.since, self.until)
+        self.assertEqual((section["differences"], section["explained"]), (1, 2))
+        labels = {row["resource"]: row["explained"] for row in section["rows"]}
+        self.assertEqual(labels, {"PM-RETRY": compare.RETRY, "PM-OLD": compare.OLD_STYLE, "PM-ELSE": ""})
 
     def test_credit_and_the_total(self):
         sections, total = compare.build(

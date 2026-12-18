@@ -46,15 +46,17 @@ class CreateChargesTests(BillingTestCase):
         )
         self.assertFalse(later.charges.exists())
 
-    def test_locker_rent_for_active_and_honorary_members(self):
-        active = payer()
+    def test_locker_rent_for_active_honorary_and_suspended_members(self):
+        active, suspended, leaving = payer(), payer(), payer()
         honorary = payer(status=Member.Status.HONORARY)
-        self.rent_locker(active)
-        self.rent_locker(honorary)
+        for who in (active, honorary, suspended, leaving):
+            self.rent_locker(who)
         self.rent_locker(payer(), override=0)  # free: no charge
+        Member.objects.filter(pk=suspended.pk).update(status=Member.Status.SUSPENDED)  # rent goes on (15 Dec)
+        Member.objects.filter(pk=leaving.pk).update(status=Member.Status.LEAVING)  # no rent while leaving
         billing.create_charges(TODAY)
         rent = Charge.objects.filter(kind=Charge.Kind.LOCKER_RENT)
-        self.assertEqual({c.member for c in rent}, {active, honorary})
+        self.assertEqual({c.member for c in rent}, {active, honorary, suspended})
         self.assertFalse(honorary.charges.filter(kind=Charge.Kind.SUBSCRIPTION).exists())
 
 

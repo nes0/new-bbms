@@ -68,7 +68,8 @@ def create_charges(today: date) -> dict:
             ended_at__isnull=True,
             started_at__date__lte=day,
             member__payment_day=day.day,
-            member__status__in=(Member.Status.ACTIVE, Member.Status.HONORARY),
+            # a suspended member keeps their locker, and pays for it (decided 2026-12-17); not a leaving one (03 §3.6)
+            member__status__in=(Member.Status.ACTIVE, Member.Status.HONORARY, Member.Status.SUSPENDED),
         ).select_related("member", "locker")
         for rental in rentals:
             if not storage.rental_rent_pence(rental):
