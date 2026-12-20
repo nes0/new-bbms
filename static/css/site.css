@@ -714,3 +714,12 @@ body[data-theme] .equipment-button:not(.equipment-button--quiet) { color:var(--o
 .portal-main .account-destination .actions a:hover,.portal-main .account-destination>p>a:hover{border-color:var(--accent);color:var(--brand-hover)}
 @media(max-width:760px){.portal-main .account-summary-grid{grid-template-columns:1fr}.portal-main .account-profile{grid-template-columns:50px minmax(0,1fr);padding:14px}.portal-main .account-avatar{width:50px;height:50px}.portal-main .account-profile__button{grid-column:1/-1;justify-self:start}}
 @media(max-width:480px){.portal-main .account-page .account-panel .details{grid-template-columns:1fr}.portal-main .account-page .account-panel .details dt{padding:9px 0 0;border:0}.portal-main .account-page .account-panel .details dd{padding:0 0 8px}}
+
+/* The fire watch after hot work (05 §5.11): every page while one runs. */
+.fire-banner { margin: 0; padding: 0.6rem 16px; background: #ffe2cc; color: #5a2200; border-bottom: 2px solid #e07a3a; }
+.fire-banner-due { background: #c62828; color: #fff; border-bottom-color: #8e0000; font-size: 1.05rem; }
+.fire-banner-button { margin-left: 0.5rem; font-weight: 700; }
+.fire-banner-due .fire-banner-button { background: #fff; color: #8e0000; }
+body[data-theme] .fire-banner:not(.fire-banner-due) { background: light-dark(#ffe2cc, #4a2410);
+  color: light-dark(#5a2200, #ffd0b0); border-bottom-color: light-dark(#e07a3a, #a04a1a); }
+.fire-check-form label { display: flex; gap: 0.6rem; align-items: flex-start; }

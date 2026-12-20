@@ -205,6 +205,8 @@ row a new field whose default is the starting value.
 | Trustees' contact email | `trustees@buildbrighton.com` (arrives with the first email to the trustees) |
 | Discord welcome message | new; posted when BBMS adds a member to the server (06 §6.14). **Built** |
 | Space name (used in emails and pages) | "Build Brighton". **Built**; replaces the `SITE_NAME` environment variable |
+| Fire watch: minutes after hot work | new (2026-12-20, 05 §5.11); 60, the insurers' rule, 10–240. **Built** |
+| Fire watch: give up after | new (2026-12-20, 05 §5.11); 180 minutes after the check is due, 30–1440; the watch ends "not confirmed" and the fire safety role is told. **Built** |
 
 ## 2.9 Files
 

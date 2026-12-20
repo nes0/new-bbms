@@ -120,6 +120,9 @@ def activity(request):
         status_code, body = device_api.v1_tap(request.device, str(data.get("tagId", "")), _user_payload)
         return JsonResponse(body, status=status_code)
 
+    if request.device.role == Device.Role.FIRE_WATCH:
+        return _error("The fire-watch node uses API v2", 409)  # 05 §5.11: it isn't a door
+
     decision = decide(request.device, str(data.get("tagId", "")), _parse_unix_time(data.get("occurredAt")))
 
     if decision.outcome in (Outcome.OPEN, Outcome.CHECKED_OUT):

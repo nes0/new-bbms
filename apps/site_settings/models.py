@@ -295,6 +295,20 @@ class SiteSettings(models.Model):
         "after the course was set, before the door needs the course. An admin can give a member more.",
     )
 
+    fire_watch_minutes = models.PositiveSmallIntegerField(
+        "fire watch: minutes after hot work",
+        default=60,
+        validators=[MinValueValidator(10), MaxValueValidator(240)],
+        help_text="The insurers' rule: someone stays, and checks for fire, this long after hot work ends (05 §5.11).",
+    )
+    fire_watch_give_up_minutes = models.PositiveSmallIntegerField(
+        "fire watch: give up after (minutes)",
+        default=180,
+        validators=[MinValueValidator(30), MaxValueValidator(1440)],
+        help_text='If nobody does the check this long after it\'s due, the watch ends as "not confirmed" and the '
+        "fire safety role is told.",
+    )
+
     # How the admin groups them.
     GROUPS = (
         ("The site", ("space_name",)),
@@ -326,6 +340,7 @@ class SiteSettings(models.Model):
         ("Discord", ("discord_welcome_message",)),
         ("Moodle", ("moodle_url",)),
         ("General induction", ("general_induction_course", "induction_course_entries")),
+        ("Fire watch", ("fire_watch_minutes", "fire_watch_give_up_minutes")),
     )
 
     class Meta:

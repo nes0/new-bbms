@@ -3,6 +3,7 @@
 from django.urls import path
 
 from apps.equipment import api_v2 as machine_api
+from apps.firewatch import api as fire_watch_api
 
 from . import activity_views, api_v1, api_v2, views
 
@@ -30,6 +31,8 @@ urlpatterns = [
     path("api/devices/v2/machine-status", machine_api.machine_status, name="v2-machine-status"),
     path("api/devices/v2/meter", machine_api.meter, name="v2-meter"),
     path("api/devices/v2/current", machine_api.current, name="v2-current"),
+    path("api/devices/v2/hot-work", fire_watch_api.hot_work, name="v2-hot-work"),
+    path("api/devices/v2/fire-watch", fire_watch_api.fire_watch, name="v2-fire-watch"),
     # Activity and who's in the space (06 §6.7)
     path("activity/", activity_views.activity_page, name="activity"),
     path("activity/in-now/", activity_views.in_now, name="in-now"),

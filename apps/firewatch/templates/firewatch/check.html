@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Fire check · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<h1>Fire check</h1>
+{% if state is None %}
+  <p>There's no fire watch running: no hot work in the last hour.</p>
+{% else %}
+  <p>Our insurers require someone to stay in the space, and look for anything smouldering, for
+  an hour after any hot work (welding, the kiln, brazing or a gas torch) in the metal shop.</p>
+  <dl class="details">
+    <dt>Hot work</dt><dd>{{ sources|join:", "|default:"reported" }}{% if watch.hot_work_by %}, by {{ watch.hot_work_by.display_name }}{% endif %}</dd>
+    {% if state == 'hot_work' %}
+      <dt>Now</dt><dd>Hot work is still in progress.</dd>
+    {% else %}
+      <dt>Ended</dt><dd>{{ watch.hot_work_ended_at|time:"H:i" }}</dd>
+      <dt>Check due</dt><dd>{{ watch.check_due_at|time:"H:i" }}{% if state == 'watching' %} (in {{ watch.check_due_at|timeuntil }}){% endif %}</dd>
+    {% endif %}
+  </dl>
+  {% if state == 'check_due' %}
+    <form method="post" class="fire-check-form">
+      {% csrf_token %}
+      <p><label><input type="checkbox" name="looked" value="1" required> I've looked round the metal shop and the
+      space, and there's no sign of fire or anything smouldering.</label></p>
+      <button type="submit" class="button">Fire check done</button>
+    </form>
+  {% else %}
+    <p>The check can be recorded from {{ watch.check_due_at|time:"H:i"|default:"an hour after the hot work ends" }}. Until then, please make sure someone stays in the space.</p>
+  {% endif %}
+{% endif %}
+{% endblock %}

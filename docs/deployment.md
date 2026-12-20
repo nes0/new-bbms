@@ -453,7 +453,7 @@ after local midnight, and write the chosen times in the table. ❓ The order mat
 | 06:00 daily | `python manage.py check_memberships` | Suspends members who haven't paid; marks members as left |
 | 07:00 daily | `python manage.py retry_direct_debits` | Asks GoCardless to retry failed Direct Debits when the retry day comes |
 | every 15 min | `python manage.py process_gocardless_events` | Backstop for webhook events stored but not handled |
-| every 15 min | `python manage.py check_devices` | Tells the `acs` team when a monitored device has gone quiet |
+| every 15 min | `python manage.py check_devices` | Tells the `acs` team when a monitored device has gone quiet; ends fire watches nobody checked in time and tells the `fire-safety` role (05 §5.11) |
 | every 15 min | `python manage.py check_moodle_completions` | Asks Moodle whether members waiting for sign-off have finished their online course (does nothing until Moodle is set up) |
 | hourly | `python manage.py tidy_equipment_sessions` | Closes stale machine sessions, charges finished ones, sends service reminders |
 | hourly | `python manage.py update_proposals` | Opens proposals (emails voters, posts on Discord), counts closed ones, posts results |

@@ -1,0 +1,12 @@
+{% if FIRE_WATCH %}{% with watch=FIRE_WATCH.watch state=FIRE_WATCH.state %}
+<div class="fire-banner{% if state == 'check_due' %} fire-banner-due{% endif %}" role="alert">
+  {% if state == 'hot_work' %}
+    <strong>Hot work in progress in the metal shop.</strong> Someone must stay for an hour after it ends, then check for fire.
+  {% elif state == 'watching' %}
+    <strong>Fire watch:</strong> hot work in the metal shop ended at {{ watch.hot_work_ended_at|time:"H:i" }}. Someone must stay until the fire check at {{ watch.check_due_at|time:"H:i" }}.
+  {% else %}
+    <strong>Fire check due now.</strong> Look round the metal shop and the space for anything smouldering, then
+    <a class="button fire-banner-button" href="{% url 'firewatch:check' %}">Fire check done</a>
+  {% endif %}
+</div>
+{% endwith %}{% endif %}

@@ -13,8 +13,8 @@ brief, spec 09.
   - `400 {"error", "detail"}`: malformed request (`bad_json`, `bad_card`, `bad_field`, `bad_event`, `bad_status`,
     `bad_request`, `too_many_events`). Don't retry unchanged.
   - `404 {"error": "session_not_found"}`: the session isn't on this device's machine.
-  - `409 {"error": "wrong_device_role"}`: a machine endpoint called by a door reader. `{"error": "no_equipment"}`: a
-    machine reader whose `device_id` matches no machine.
+  - `409 {"error": "wrong_device_role"}`: a machine endpoint called by a door reader, or the fire watch's by another
+    device. `{"error": "no_equipment"}`: a machine reader whose `device_id` matches no machine.
 - **Retries are safe.** `end`, `meter` and `offline-events` are idempotent: resend after a timeout.
 - Every request counts as a heartbeat.
 - **Cards:** send `card` as the decimal card number printed on the fob (1-10 digits, leading zeros optional, e.g.
@@ -50,6 +50,9 @@ use the values from the latest check-in, and the machine's `minimum_minutes` fro
  "cache_version": "9f2c41d0", "commands": ["refresh_cache"], "firmware": {"version": "1.0.4"},
  "machine": {"...": "equipment readers only"}}
 ```
+The **fire-watch node** also gets `hot_work` (its sources and the watch period) and `fire_watch`: see
+[Fire watch](#fire-watch-after-hot-work).
+
 `commands` can contain `refresh_cache`, `purge_cache`, `reboot`, `retry_firmware`, `disable`. Each admin-queued
 command is sent once. `disable` is sent at every check-in while the device is disabled. `firmware` is only there
 when an admin has chosen a firmware for this device.
@@ -70,7 +73,11 @@ change `config_version`.
 
 ## `POST access`
 `{"card": "0001234567"}`. Always `200` with `{"allowed", "reason", "display_name"}` (`display_name` is `null` for an
-unknown fob). Door and exit readers also get `in_space`: how many are in the space after this tap.
+unknown fob). Door and exit readers also get `in_space`: how many are in the space after this tap, `fire_watch` (the
+[watch](#the-fire_watch-object), or `null`) and `fire_check`: what an exit tap did to a watch, `"recorded"` (it ended a
+due check: show "Thanks: fire check recorded as you left"), `"left_empty"` (the last one out before the check was
+due: BBMS has told the fire safety team) or `null`. Show the watch's notice with the goodbye, and a stronger warning
+when `in_space` is 0 and the watch is still `hot_work` or `watching`.
 
 **Door and exit readers**
 | `reason` | `allowed` | Meaning |
@@ -139,7 +146,8 @@ next tap.
 ```json
 {"cache_version": "9f2c41d0", "fobs": [{"card": "0001234567", "tag": "700012d68733", "display_name": "Kim K."}]}
 ```
-Sorted by card number. `tag` may be `null`. Door and exit: keyholders who may open the door. Machines: members who
+Sorted by card number. `tag` may be `null`. Door and exit: keyholders who may open the door. Fire-watch node:
+every active fob (anyone may do the check). Machines: members who
 could start a session ignoring credit and machine status. Send `If-None-Match: "<cache_version>"` (the `ETag`) to get
 `304`.
 
@@ -150,8 +158,16 @@ could start a session ignoring credit and machine status. Send `If-None-Match: "
 {"id": "a1b2-18", "type": "session", "card": "0001234567", "started_at": 1793910000, "ended_at": 1793913600,
  "ended_by": "tap", "motor_on_seconds": 3100}
 ```
+The fire-watch node sends two other types (and not `door` or `session`):
+```json
+{"id": "c3-4", "type": "hot_work", "event": "ended", "source": "welder-1", "occurred_at": 1793910000}
+{"id": "c3-5", "type": "fire_check", "card": "0001234567", "occurred_at": 1793913700}
+```
+A `fire_check` counts if it was made once the check was due, even if BBMS has since given up on the watch; its
+result is then `fire_check_recorded`, or `too_early`, `no_watch` or `already_checked`.
+
 Response: `{"results": [{"id": "a1b2-17", "result": "recorded"}]}` where result is `recorded`, `duplicate`,
-`unknown_fob`, `overlap` or `invalid`. **Delete every event that has a result**; only a non-200 means try again.
+`unknown_fob`, `overlap` or `invalid` (or a fire check's result, above). **Delete every event that has a result**; only a non-200 means try again.
 
 BBMS keeps each event as it was sent, so you can add fields of your own for whoever looks at it later. The ESP32
 machine reader adds `"clock": "estimated"` when it didn't know the time for certain (it started up without BBMS and
@@ -163,14 +179,15 @@ A QR code for the device's page (raw bytes, `ETag`, `?format=json`). Format: spe
 ## `GET occupancy` (entry and exit readers)
 Who's in the space now, for a screen by the door; machine readers get `409 wrong_device_role`.
 ```json
-{"in_space": 2, "as_of": 1793910000, "version": "3be1f0a2",
+{"in_space": 2, "as_of": 1793910000, "version": "3be1f0a2", "fire_watch": null,
  "people": [{"id": 12, "name": "Kim K.", "since": 1793908200, "using": ["Red laser"], "photo": "9c0d11e4"},
             {"id": null, "name": null, "since": 1793905000, "using": [], "photo": null}]}
 ```
 Most recent arrival first. `since` is `null` for someone only known from a machine they're using. A person with
 `id: null` has a private profile: show "a member". `photo` is `null` when there's no photo to show; otherwise it's the
 photo's version, which changes when the member's photo does. Poll every 30-60 s with `If-None-Match: "<version>"`
-(the `ETag`); `304` means nothing on the screen has changed.
+(the `ETag`); `304` means nothing on the screen has changed. `fire_watch` is the
+[watch](#the-fire_watch-object) for the banner (05 §5.11), and part of the version.
 
 ## `GET photos/{id}` (entry and exit readers)
 A person's photo from `occupancy`, square. `?size=16..200` (default 64), `?format=rgb565` (default), `png` or
@@ -182,6 +199,59 @@ may be shown; `400 bad_field` for a bad size or format.
 
 A working example of a screen using `occupancy` and `photos/{id}` is the fake exit node, `/dev/fake-exit/` on a
 development server (spec 09 §9.8).
+
+## Fire watch after hot work
+
+Spec 05 §5.11. A device with the `fire_watch` role (the node in the metal shop: a Raspberry Pi or similar with a fob
+reader, a display, a "Hot work" button, a current clamp on each welder and perhaps a flame sensor) reports hot work.
+Each end of hot work, and each press, starts the hour again. The check is due an hour (`watch_minutes`) after the
+latest; anyone can then do it with a fob tap on the node, on the website, or by tapping out at the exit reader.
+
+### At `check-in`
+```json
+"hot_work": {"watch_minutes": 60,
+             "sources": [{"source": "welder-1", "name": "MIG welder", "current_threshold_amps": "2.50"}]},
+"fire_watch": null
+```
+A source with `current_threshold_amps: null` is a flame sensor (on/off). Admins set the sources and thresholds in
+BBMS (Fire watch → Hot work sources); always use the latest.
+
+### `POST hot-work` (fire-watch node only)
+```json
+{"event": "started", "source": "welder-1", "at": 1793910000}
+```
+- `started`: a source's current went above its threshold (or the flame sensor saw a flame).
+- `ended`: it stayed below for about **60 seconds** (so a pause between welds isn't the end). Debounce on the node.
+- `button`: the "Hot work" button (`source` not needed).
+
+`at` is optional (now if missing; a time in the future counts as now). Resending the same report is harmless:
+`{"recorded": false}`. Reply: `{"recorded": true, "fire_watch": {...}}`. Unknown `event`, or a missing `source`:
+`400`. Another device: `409 wrong_device_role`. While BBMS can't be reached, keep timing yourself and queue the
+reports as `hot_work` offline events.
+
+### `POST access` on the fire-watch node
+`{"allowed", "reason", "display_name", "fire_watch"}`:
+
+| `reason` | `allowed` | Show |
+|---|---|---|
+| `fire_check_recorded` | true | "Thanks, Kim K. Fire check recorded." |
+| `hot_work_noted` | true | "Thanks, Kim K. Fire check due at 19:05." (first tap before the check is due: who's doing the hot work) |
+| `too_early` | false | "Too early: the fire check is due at 19:05." |
+| `no_watch` | false | "No hot work. Press the button before using a torch." |
+| `unknown_fob`, `fob_lost`, `device_disabled` | false | |
+
+Offline, accept a tap once the check is due if the fob is in your `allowed-fobs` list, and queue a `fire_check`.
+
+### `GET fire-watch` (fire-watch node, entry and exit readers)
+`{"fire_watch": {...} | null}`, with an `ETag` (`If-None-Match` → `304`). Machine readers get `409`.
+
+### The `fire_watch` object
+```json
+{"state": "watching", "started_at": 1793906000, "hot_work_ended_at": 1793910000, "check_due_at": 1793913600,
+ "sources": ["MIG welder"], "hot_work_by": "Kim K.", "left_empty": false}
+```
+`state` is `hot_work` (in progress: no times yet), `watching` (until `check_due_at`) or `check_due`. `null` means no
+watch. `left_empty` is true once the last person has left before the check (a breach, already reported).
 
 ## Firmware updates
 

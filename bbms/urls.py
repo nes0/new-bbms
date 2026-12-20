@@ -41,4 +41,5 @@ urlpatterns = [
     path("", include("apps.finance.urls")),
     path("", include("apps.equipment.urls")),
     path("", include("apps.group_email.urls")),
+    path("", include("apps.firewatch.urls")),
 ]

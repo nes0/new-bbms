@@ -660,7 +660,7 @@ person (5.2).
 - **With vouching (built 2026-11-15):** a "Vouches" column and a link to show only members who have reached the
   vouching threshold (below).
 
-## 5.11 Fire watch after hot work (added 2026-12-19; not built)
+## 5.11 Fire watch after hot work (added 2026-12-19; BBMS side built 2026-12-20)
 
 Our insurers require the space to be **checked by eye for fire 60 minutes after any hot work**. Hot work means
 welding, the kiln, and brazing or anything else with a gas flame. Soldering irons don't count. All hot work is done
@@ -748,8 +748,8 @@ and the website button shows the countdown instead.
   may mean someone left without tapping out.
 - **Records, for our own use** (the insurers don't need them): every watch is kept with when it started and why
   (which welder, the button, the flame sensor), who tapped in for hot work, when the check was due, how and when it
-  ended and by whom, and any breach. Admins and the `fire safety` role see the list under Equipment → "Fire
-  watches", so they can follow up a breach with the member concerned.
+  ended and by whom, and any breach. Admins see the list under Fire watch → "Fire watches", so they can follow up a
+  breach with the member concerned.
 - The fire-watch node's own events (current up and down, button presses, taps) are logged like other device events,
   so a disputed watch can be reconstructed.
 
@@ -760,15 +760,43 @@ events, with the times they happened, and sends them when it's back (as the v2 o
 offline, a fob tap at the node to do the check is accepted on the spot if the fob is in its cached list of current
 members, and sent later. The exit node and the website show the watch only as BBMS knows it.
 
-### Device API (v2, sketch)
+### Device API (v2)
 
-- **`POST hot-work`** (fire-watch node only): `{"event": "started" | "ended" | "button" | "flame", "source":
-  "welder-1", "at": <unix>, "seq": n}`. The reply is the watch as BBMS now sees it.
-- **`POST access`** from a `fire_watch` device: replies `fire_check_recorded`, `hot_work_noted`, `too_early` or
-  `no_watch`, with the member's `display_name`.
-- **`GET fire-watch`**: the current watch for the node's screen (and the exit node), with an `ETag`.
-- **`GET allowed-fobs`** for a `fire_watch` device: current members with an active fob, for the offline check.
-- Website: `POST /fire-watch/check/` (logged-in current members) and the banner shown while a check is due.
+Documented for the firmware team in `docs/device-api-v2.md` ("Fire watch after hot work"):
+- **`POST hot-work`** (fire-watch node only): `{"event": "started" | "ended" | "button", "source": "welder-1", "at":
+  <unix>}`. A flame sensor is a source like a clamp. The node debounces `ended` (about 60 seconds below the
+  threshold). A resent report is recorded once. The reply is the watch as BBMS now sees it.
+- **`POST access`** from a `fire_watch` device: `fire_check_recorded`, `hot_work_noted`, `too_early` or `no_watch`,
+  with the member's `display_name` and the watch.
+- **`GET fire-watch`**: the current watch for the node's screen (and the readers by the door), with an `ETag`.
+- **`check-in`** gives the node its sources and thresholds, and the watch period.
+- **`GET allowed-fobs`** for a `fire_watch` device: every active fob (anyone may check), for the offline check.
+- **Offline events** `hot_work` and `fire_check`. A check made once it was due counts even if BBMS has given up on
+  the watch meanwhile.
+- Entry and exit replies to `access` gain `fire_watch` and `fire_check` (`recorded`, `left_empty` or null), and
+  `occupancy` gains `fire_watch`.
+- The v1 API refuses a `fire_watch` device (`409`): it isn't a door.
+
+### Built (2026-12-20)
+
+`apps/firewatch` (`rules.py` holds the rules):
+- **Models:** `HotWorkSource` (a clamp or flame sensor on the node: its name and threshold, set in the admin),
+  `FireWatch` (one per watch: sources, who tapped in for the hot work, the times, how it ended and by whom, any
+  breach) and `HotWorkEvent` (each report, for piecing a watch together).
+- **Settings** (02 §2.8, "Fire watch"): minutes after hot work (60, 10–240) and give up after (180 minutes, 30–1440).
+- **Device role** `fire_watch`, and the API above. The exit tap's effect is worked out in `decisions.decide`, so a
+  v1 exit reader's taps count too (without the screen).
+- **Website:** a banner at the top of every page for logged-in members while a watch runs: hot work in progress,
+  the time someone must stay until, then "Fire check due now" with a **Fire check done** button. The button goes to
+  `/fire-watch/`, where the member ticks "I've looked round the metal shop and the space" before it's recorded.
+- **Notifications** to the `fire-safety` role (a group of that name; create it and add people) and the admins: a
+  breach at once (`fire-watch-<id>-left_empty`), and a watch given up on without a check or a breach
+  (`fire-watch-<id>-timed_out`).
+- **Timeouts** are applied whenever anything looks at the watch, and by `check_devices` every 15 minutes.
+- **Admin:** Fire watch → Fire watches (read-only, with each watch's reports) and Hot work sources.
+- A hot work "in progress" for 24 hours (a lost `ended` report) is given up on.
+- **Not built yet:** the fire-watch node itself, the exit node's banner and warning on screen (the fake exit node,
+  09 §9.8), and live current readings for choosing a clamp's threshold.
 
 ### Open questions
 

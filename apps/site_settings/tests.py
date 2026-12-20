@@ -48,6 +48,8 @@ DEFAULTS = {
     "vouch_threshold": "3",
     "general_induction_course": "",
     "induction_course_entries": "10",
+    "fire_watch_minutes": "60",
+    "fire_watch_give_up_minutes": "180",
 }
 
 

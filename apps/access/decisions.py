@@ -83,6 +83,7 @@ class Decision:
     outcome: str
     reason: str = ""
     fob: KeyFob | None = None
+    fire_check: str = ""  # what a tap out did to a fire watch (05 §5.11): "recorded", "left_empty" or ""
 
     @property
     def member(self):
@@ -168,4 +169,8 @@ def decide(device: Device, raw_tag: str, occurred_at=None, *, fob: KeyFob | None
         received_at=now,
         delayed=delayed,
     )
+    if decision.outcome == Outcome.CHECKED_OUT and not delayed:
+        from apps.firewatch.rules import after_exit_tap
+
+        decision.fire_check = after_exit_tap(member, now)
     return decision

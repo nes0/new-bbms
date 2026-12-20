@@ -77,6 +77,7 @@ INSTALLED_APPS = [
     "apps.group_email",
     "apps.vouching",
     "apps.shadow",
+    "apps.firewatch",
 ]
 
 MIDDLEWARE = [
@@ -109,6 +110,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "apps.core.context_processors.site",
                 "apps.notifications.context_processors.unread",
+                "apps.firewatch.context_processors.fire_watch",
             ],
         },
     },

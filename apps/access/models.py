@@ -63,6 +63,7 @@ class Device(models.Model):
         ENTRY = "entry", "Entry (front door)"
         EXIT = "exit", "Exit reader"
         EQUIPMENT = "equipment", "Equipment"
+        FIRE_WATCH = "fire_watch", "Fire watch (hot work)"  # 05 §5.11
 
     name = models.CharField(max_length=100)
     device_id = models.SlugField(

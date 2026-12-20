@@ -133,6 +133,10 @@ def allowed_fob_list(device) -> list[dict]:
 
         def allowed(member):
             return not rules.machine_refusal_reason(member, equipment, for_offline_cache=True)
+    elif device.role == Device.Role.FIRE_WATCH:
+
+        def allowed(member):
+            return True  # anyone may do the fire check (05 §5.11)
     else:
 
         def allowed(member):
@@ -227,6 +231,12 @@ def check_in(request):
         equipment = equipment_for_device(device)
         if equipment is not None:
             body["machine"] = machine_payload(equipment)
+    if device.role == Device.Role.FIRE_WATCH:
+        from apps.firewatch import api as fire_watch_api
+        from apps.firewatch import rules as fire_watch
+
+        body["hot_work"] = fire_watch_api.node_config(device)
+        body["fire_watch"] = fire_watch.current_payload(now)
     return JsonResponse(body)
 
 
@@ -283,6 +293,11 @@ def access(request):
         enrolment = enrolled(device, data, reason) if fob is None and device.enabled else None
         return JsonResponse(equipment_access(device, fob, reason, enabled=device.enabled, enrolment=enrolment))
 
+    if device.role == Device.Role.FIRE_WATCH:
+        from apps.firewatch.api import node_access
+
+        return JsonResponse(node_access(device, fob, reason))
+
     if not device.enabled:
         return _door_reply(False, "device_disabled", None)
     if fob is None:
@@ -298,13 +313,24 @@ def access(request):
         decisions.Outcome.CHECKED_OUT: ("checked_out", True),
     }
     code, allowed = reasons.get(decision.outcome, (decision.reason, False))
-    return _door_reply(allowed, code, decision.member.display_name)
+    return _door_reply(allowed, code, decision.member.display_name, decision.fire_check)
 
 
-def _door_reply(allowed, reason, display_name):
-    """A door or exit reader's reply, with how many are in the space now (after this tap) for its screen."""
+def _door_reply(allowed, reason, display_name, fire_check=""):
+    """A door or exit reader's reply, with how many are in the space now (after this tap) and any fire watch, for its
+    screen. `fire_check` says what an exit tap did to a watch: "recorded" (it ended a due check), "left_empty" (the
+    last one out before the check was due, 05 §5.11) or null."""
+    from apps.firewatch import rules as fire_watch
+
     return JsonResponse(
-        {"allowed": allowed, "reason": reason, "display_name": display_name, "in_space": activity.count()}
+        {
+            "allowed": allowed,
+            "reason": reason,
+            "display_name": display_name,
+            "in_space": activity.count(),
+            "fire_watch": fire_watch.current_payload(),
+            "fire_check": fire_check or None,
+        }
     )
 
 
@@ -373,12 +399,22 @@ def event_time(event, name):
 
 
 def _record_offline_event(device, event) -> str:
+    kind = event.get("type")
+    if device.role == Device.Role.FIRE_WATCH and kind == "hot_work":  # no fob in a hot work report
+        from apps.firewatch.api import record_offline_event
+
+        return record_offline_event(device, event, None)
     try:
         fob, reason = decisions.find_fob_by_card(str(event.get("card", "")))
     except ValueError:
         return "invalid"
-    kind = event.get("type")
-    if kind == "door" and device.role != Device.Role.EQUIPMENT:
+    if device.role == Device.Role.FIRE_WATCH:
+        if kind != "fire_check":
+            return "invalid"
+        from apps.firewatch.api import record_offline_event
+
+        return record_offline_event(device, event, fob)
+    if kind == "door" and device.role in (Device.Role.ENTRY, Device.Role.EXIT):
         occurred_at = event_time(event, "occurred_at")
         if occurred_at is None or not isinstance(event.get("allowed"), bool):
             return "invalid"
@@ -443,7 +479,7 @@ def qr_code(request):
 
 def door_side_or_error(device):
     """The occupancy screen is for readers by the door (entry and exit), not machines."""
-    if device.role == Device.Role.EQUIPMENT:
+    if device.role not in (Device.Role.ENTRY, Device.Role.EXIT):
         raise ApiError(409, "wrong_device_role", "Only entry and exit readers show who's in.")
 
 
@@ -453,13 +489,21 @@ def occupancy(request):
     """Who's in the space now, for a screen by the door. Send `If-None-Match` with the last ETag to get 304."""
     door_side_or_error(request.device)
     now = timezone.now()
+    from apps.firewatch import rules as fire_watch
+
     entries = screen.people(now)
+    watch = fire_watch.current_payload(now)
+    # The banner changes the screen too (05 §5.11), so it's part of the version.
     version = screen.version(entries)
+    if watch:
+        version = hashlib.sha256(f"{version}|{json.dumps(watch, sort_keys=True)}".encode()).hexdigest()[:8]
     etag = f'"{version}"'
     if request.headers.get("If-None-Match") == etag:
         response = HttpResponseNotModified()
     else:
-        response = JsonResponse({"in_space": len(entries), "as_of": unix(now), "version": version, "people": entries})
+        response = JsonResponse(
+            {"in_space": len(entries), "as_of": unix(now), "version": version, "people": entries, "fire_watch": watch}
+        )
     response["ETag"] = etag
     return response
 
