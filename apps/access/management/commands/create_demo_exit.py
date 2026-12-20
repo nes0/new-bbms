@@ -19,6 +19,7 @@ from apps.access import tags
 from apps.access.models import AccessEvent, Device, KeyFob
 from apps.core import fakes
 from apps.equipment.models import Equipment, UsageSession
+from apps.firewatch.models import FireWatch, HotWorkSource
 from apps.members.models import Member, MemberPhoto
 from apps.profiles import photos
 
@@ -49,7 +50,10 @@ def avatar(initials: str, colour) -> ContentFile:
 
 
 class Command(BaseCommand):
-    help = "Create an exit reader, a front-door reader and demo members for the fake exit node page. DEBUG only."
+    help = (
+        "Create an exit reader, a front-door reader, a fire-watch node and demo members for the fake exit node page. "
+        "DEBUG only."
+    )
 
     def handle(self, *args, **options):
         if not fakes.allowed():
@@ -59,11 +63,19 @@ class Command(BaseCommand):
         for device_id, name, role in (
             ("demo-exit", "Demo exit node", Device.Role.EXIT),
             ("demo-door", "Demo front door", Device.Role.ENTRY),
+            ("demo-metal-shop", "Demo metal shop (fire watch)", Device.Role.FIRE_WATCH),
         ):
             device = Device.objects.filter(device_id=device_id).first() or Device(device_id=device_id)
             device.name, device.role, device.enabled = name, role, True
             keys[device_id] = device.generate_api_key()
             device.save()
+
+        # The fire watch after hot work (05 §5.11): a welder's clamp on the metal shop node, and no watch running.
+        node = Device.objects.get(device_id="demo-metal-shop")
+        HotWorkSource.objects.update_or_create(
+            device=node, source="welder-1", defaults=dict(name="Demo MIG welder", current_threshold_amps="2.50")
+        )
+        FireWatch.objects.filter(device=node, ended_at__isnull=True).delete()
 
         lathe, _ = Equipment.objects.update_or_create(
             slug="demo-lathe", defaults=dict(name="Demo lathe", requires_induction=False, archived=False)
@@ -109,6 +121,7 @@ class Command(BaseCommand):
 
         self.stdout.write(f"Exit node API key (shown once):   {keys['demo-exit']}")
         self.stdout.write(f"Front door API key (optional):    {keys['demo-door']}")
+        self.stdout.write(f"Metal shop key (fire watch, opt): {keys['demo-metal-shop']}")
         self.stdout.write("Fobs:")
         for card, name, state, note in rows:
             self.stdout.write(f"  {card}  {name:<20} {state:<4} {note}")

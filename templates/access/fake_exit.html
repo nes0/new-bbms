@@ -31,6 +31,7 @@
           </div>
         </header>
         <p id="stale" class="stale" hidden></p>
+        <p id="fire" class="fire" hidden></p>
         <ol id="people" class="people"></ol>
         <p id="empty" class="empty" hidden>Nobody's tapped in right now.</p>
         <p id="page" class="page" hidden></p>
@@ -80,6 +81,20 @@
       <button id="tap" type="button">Tap on the exit node</button>
       <button id="tap-door" type="button">Tap at the front door</button>
     </div>
+
+    <details class="fire-bench">
+      <summary>Fire watch after hot work (05 §5.11)</summary>
+      <p class="hint">Plays the metal shop's fire-watch node, so the exit node's banner and goodbyes can be tried.</p>
+      <label class="field">Metal shop node API key
+        <input id="fire-key" type="password" autocomplete="off" spellcheck="false">
+      </label>
+      <div class="row">
+        <button id="weld-on" type="button">Welder on</button>
+        <button id="weld-off" type="button">Welder off</button>
+        <button id="hot-button" type="button">"Hot work" button</button>
+        <button id="tap-fire" type="button">Tap the fob on the metal shop reader</button>
+      </div>
+    </details>
 
     <div class="switches">
       <label class="switch"><input id="power" type="checkbox" checked> Power</label>

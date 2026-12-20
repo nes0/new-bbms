@@ -795,8 +795,15 @@ Documented for the firmware team in `docs/device-api-v2.md` ("Fire watch after h
 - **Timeouts** are applied whenever anything looks at the watch, and by `check_devices` every 15 minutes.
 - **Admin:** Fire watch → Fire watches (read-only, with each watch's reports) and Hot work sources.
 - A hot work "in progress" for 24 hours (a lost `ended` report) is given up on.
-- **Not built yet:** the fire-watch node itself, the exit node's banner and warning on screen (the fake exit node,
-  09 §9.8), and live current readings for choosing a clamp's threshold.
+- **The fire-watch node** (2026-12-20) is kept in its own repository, **fire-watch-node** (decided 2026-12-20):
+  Python for a Raspberry Pi with an HDMI screen, a USB fob reader, the button on GPIO and clamps through an ADS1115.
+  Its logic (`node.py`) has no hardware or third-party code, keeps its own timer and an offline queue, and is tested
+  alone and against a BBMS development server. Its README covers wiring, setting up and calibrating, and trying it
+  with `--fake`.
+- **The exit node's banner and warnings** are shown on the fake exit node (09 §9.8), which is the reference for the
+  real one.
+- **Not built yet:** live current readings in BBMS for choosing a clamp's threshold (the README calibrates on the Pi
+  instead), and anything for the kiln (open question).
 
 ### Open questions
 

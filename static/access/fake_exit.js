@@ -67,6 +67,7 @@
       page: 0,
       nextPage: Date.now() + PAGE_SECONDS * 1000,
       toast: null, // {main, small, kind, until}
+      fire: null, // the fire watch (05 §5.11), from occupancy and tap replies
     };
   }
 
@@ -244,6 +245,7 @@
       ram.fetchedAt = Date.now();
     } else if (result.ok) {
       ram.list = result.data;
+      ram.fire = result.data.fire_watch || null;
       ram.etag = result.response.headers.get("ETag");
       ram.fetchedAt = Date.now();
       await loadPhotos(result.data.people);
@@ -288,8 +290,17 @@
     if (!result.ok) return toast("Can't reach BBMS", "Your tap wasn't recorded. Try again shortly.", "unavailable");
     const data = result.data;
     const still = data.in_space === 1 ? "1 person still in" : `${data.in_space} people still in`;
-    if (data.reason === "checked_out") {
-      toast(`Bye, ${data.display_name}`, data.in_space ? still : "The space is empty now", "ok");
+    if ("fire_watch" in data) ram.fire = data.fire_watch;
+    const watch = fireState(ram.fire);
+    if (data.reason === "checked_out" && data.fire_check === "recorded") {
+      toast(`Bye, ${data.display_name}`, "Thanks: fire check recorded as you left", "ok");
+    } else if (data.reason === "checked_out" && watch && watch !== "check_due" && !data.in_space) {
+      // The last one out during a fire watch: the door can't stop them, but they should know (05 §5.11).
+      const due = ram.fire.check_due_at ? ` isn't due until ${hhmm(ram.fire.check_due_at)}` : " isn't due yet";
+      toast("You're the last one in", `The fire check${due}: please stay, or ask someone else to.`, "warning");
+    } else if (data.reason === "checked_out") {
+      const fire = watch ? ` · Fire watch until ${ram.fire.check_due_at ? hhmm(ram.fire.check_due_at) : "later"}` : "";
+      toast(`Bye, ${data.display_name}`, (data.in_space ? still : "The space is empty now") + fire, "ok");
     } else if (data.reason === "enrolled") {
       toast("Fob registered", data.display_name || "", "ok");
     } else {
@@ -309,6 +320,26 @@
     const result = await api("POST", "access", { card }, { key });
     if (result && result.ok && powered) {
       ram.nextOccupancy = Date.now() + 1500; // the node notices at its next poll; sooner here, for the demo
+    }
+  }
+
+  // ---- The fire watch (05 §5.11), and the bench's pretend metal shop node --------------------------------------------
+  function fireState(watch) {
+    if (!watch) return null;
+    // The check falls due on the hour without BBMS saying so: work it out from the clock between polls.
+    if (watch.state === "watching" && watch.check_due_at && Date.now() / 1000 >= watch.check_due_at) return "check_due";
+    return watch.state;
+  }
+
+  async function metalShop(path, body) {
+    const key = $("fire-key").value.trim();
+    if (!key) return logNote("paste the metal shop node's key on the bench to try the fire watch");
+    if (!ram) return;
+    const result = await api("POST", path, body, { key });
+    if (result && result.ok && powered) {
+      if ("fire_watch" in result.data) ram.fire = result.data.fire_watch;
+      ram.nextOccupancy = Date.now() + 1500;
+      render();
     }
   }
 
@@ -438,10 +469,24 @@
       $("page").hidden = true;
     }
 
+    const watch = fireState(ram.fire);
+    $("fire").hidden = !watch;
+    if (watch) {
+      $("fire").className = "fire" + (watch === "check_due" ? " due" : "");
+      $("fire").textContent =
+        watch === "hot_work"
+          ? "Hot work in progress in the metal shop. Someone must stay for an hour after it ends."
+          : watch === "watching"
+            ? `Hot work in the metal shop ended at ${hhmm(ram.fire.hot_work_ended_at)}. ` +
+              `Someone must stay until the fire check at ${hhmm(ram.fire.check_due_at)}.`
+            : "Fire check due now: look round the metal shop and the space, then tap out here.";
+    }
+
     const t = ram.toast;
     $("toast").hidden = !t;
     if (t) {
       $("toast").className = "toast " + (t.kind === "ok" ? "" : t.kind);
+      $("toast").setAttribute("role", t.kind === "warning" ? "alert" : "status");
       $("toast-main").textContent = t.main;
       $("toast-small").textContent = t.small;
     }
@@ -460,6 +505,15 @@
   if (location.hash) history.replaceState(null, "", location.pathname);
   $("key").value = disk.get("apiKey", "");
   $("door-key").value = disk.get("doorKey", "");
+  $("fire-key").value = disk.get("fireKey", "");
+  $("fire-key").addEventListener("change", () => disk.set("fireKey", $("fire-key").value.trim()));
+  $("weld-on").addEventListener("click", () => metalShop("hot-work", { event: "started", source: "welder-1" }));
+  $("weld-off").addEventListener("click", () => metalShop("hot-work", { event: "ended", source: "welder-1" }));
+  $("hot-button").addEventListener("click", () => metalShop("hot-work", { event: "button" }));
+  $("tap-fire").addEventListener("click", () => {
+    const card = $("card").value.trim();
+    if (card) metalShop("access", { card });
+  });
   $("key").addEventListener("change", () => {
     disk.set("apiKey", $("key").value.trim());
     disk.set("qr", null); // a different device has a different QR code

@@ -443,6 +443,12 @@ front door's to tap people in from the bench. What the node does:
   is fetched again at once;
 - BBMS unreachable: the last list stays up under "Can't reach BBMS: this is the list from 18:20", and a tap says it
   wasn't recorded (the exit node keeps no offline cache: tapping out is a courtesy).
+- **Fire watch** (05 §5.11, added 2026-12-20): `create_demo_exit` also makes a demo metal shop node with a "Demo MIG
+  welder" clamp and prints its key. The bench's "Fire watch after hot work" section plays that node (welder on and
+  off, the "Hot work" button, a tap on its reader). The exit node shows the watch as a banner under the header
+  (orange while someone must stay, red once the check is due, worked out from the clock between polls). A tap out
+  says "Fire watch until 19:05", or "Thanks: fire check recorded as you left" once it's due, and the last one out
+  before the check gets a red "You're the last one in" warning. Someone using a machine still counts as in.
 
 ## 9.9 Tests to write
 
