@@ -223,6 +223,8 @@ KEPT_ACTIVE = (
 FROM_CREDIT = "a PayPal payer's month taken from their credit: legacy waits for PayPal (03 §3.6)"
 SUSPENSION = "legacy ends a suspension the next night; here it lasts {days} days (03 §3.6)"
 LEAVING = "legacy lets a leaving member go on their paid-until day; the new system the day after (03 §3.8)"
+JOINED = "joined in legacy during the day: the shadow's copy is from the morning before"
+SET_UP_ON_LEGACY = "a Direct Debit set up on legacy's pages: the shadow never sees them"
 
 
 def _old_style_payers(since):
@@ -252,6 +254,15 @@ def _is_a_retry(payment):
     return payment.charge_id is not None and payment.charge.payments.filter(created_at__lt=payment.created_at).exists()
 
 
+def _joined_during(since, until):
+    from apps.members.models import Member
+
+    if since is None or until is None:
+        return set()
+    joined = Member.objects.filter(date_joined__gte=since, date_joined__lte=until)
+    return {member_key(legacy_id, pk) for legacy_id, pk in joined.values_list("legacy_id", "pk")}
+
+
 def _paypal_payers():
     from apps.members.models import Member
 
@@ -277,8 +288,11 @@ def payments(runs, since, until):
         legacy[who].append((p.amount_pence, p.source))
         retries[who].append(_is_a_retry(p))
     paypal = _paypal_payers()
+    joined = _joined_during(since, until)
 
     def explain(who, mine, theirs):
+        if not mine and who in joined:
+            return JOINED
         if mine:
             from_credit = not theirs and all(s == Payment.Source.BALANCE for _, s in mine) and who in paypal
             return FROM_CREDIT if from_credit else ""
@@ -441,8 +455,14 @@ def webhook_events(runs, since=None, until=None):
             return f"made in legacy during the day ({payment.get_reason_display().lower()})"
         return ""
 
+    joined = _joined_during(since, until)
+
     def explain(event):
         payment = known.get(event.get("resource"))
+        if event.get("outcome") == "not a set-up BBMS started":
+            return SET_UP_ON_LEGACY
+        if owners.get(event.get("resource")) in joined:
+            return JOINED
         if "old-style" in event.get("outcome", "") or (payment and payment.source == Payment.Source.GOCARDLESS_OLD):
             return OLD_STYLE
         if payment and payment.reason == Payment.Reason.SUBSCRIPTION and _is_a_retry(payment):
@@ -523,7 +543,7 @@ def response_times(mirrored, since, until):
         kind = "tap" if request.path.startswith("/acs/activity") or request.path.startswith("/acs/status") else "other"
         if request.path.startswith("/acs/node/"):
             kind = request.path.split("?")[0].rsplit("/", 1)[-1]  # heartbeat, boot
-        groups[(request.device_id or "?", kind)].append(request.duration_ms)
+        groups[(request.device_id or "(no device)", kind)].append(request.duration_ms)
         if request.duration_ms > SLOW_MS:
             rows.append(
                 {

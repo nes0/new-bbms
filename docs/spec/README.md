@@ -14,7 +14,7 @@ is called out explicitly.
 | [02-data-model.md](02-data-model.md) | Entities, fields and relationships (legacy → new) |
 | [03-membership-lifecycle.md](03-membership-lifecycle.md) | Joining, statuses, subscriptions, the nightly jobs, leaving |
 | [04-payments-and-credit.md](04-payments-and-credit.md) | Payment sources & reasons, GoCardless, Stripe, PayPal, cash, statement import, member credit |
-| [05-access-control-and-equipment.md](05-access-control-and-equipment.md) | Key fobs, door entry, the ACS device API, equipment, inductions, usage billing |
+| [05-access-control-and-equipment.md](05-access-control-and-equipment.md) | Key fobs, door entry, the ACS device API, equipment, inductions, usage billing, fire watch after hot work |
 | [06-other-features.md](06-other-features.md) | Storage boxes, proposals & voting, expenses, notifications, emails, directory, stats, policies, Discord |
 | [08-migration-and-cutover.md](08-migration-and-cutover.md) | Data migration, running in parallel, switching hardware over |
 | [09-device-api-v2-build.md](09-device-api-v2-build.md) | Build brief for the v2 device API: exact endpoints, models, tests (a work order, ready to pick up) |

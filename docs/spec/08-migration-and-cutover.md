@@ -234,7 +234,7 @@ cycles, about 8 weeks) with no unexplained differences.
 - **Known differences of rule** are labelled in the report, listed but not counted (added 2026-12-17): a member paying
   by an old-style GoCardless subscription; legacy's weekly retry of an unpaid month, and its keeping that member
   active; a PayPal payer's month taken from credit; legacy ending a suspension the next night, and letting a leaving
-  member go on their paid-until day.
+  member go on their paid-until day; a member who joined, or set up a Direct Debit, on legacy's pages during the day.
 
 **Built 2026-12-03** (`apps/shadow/compare.py`), made by the 08:00 refresh, when the shadow's own records of the past
 day and the fresh copy of the live data are both at hand. Admins read it on the shadow site at `/shadow/reports/`, kept

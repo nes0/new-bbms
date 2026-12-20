@@ -329,6 +329,25 @@ class CompareTests(TestCase):
         labels = {row["resource"]: row["explained"] for row in section["rows"]}
         self.assertEqual(labels, {"PM-RETRY": compare.RETRY, "PM-OLD": compare.OLD_STYLE, "PM-ELSE": ""})
 
+    def test_a_member_who_joined_on_legacys_pages_during_the_day_is_labelled(self):
+        new = member(9, date_joined=NOW - timedelta(hours=12))
+        self.dd(new, NOW - timedelta(hours=12), None, ref="PM-FIRST")  # their first month, taken at sign-up
+        events = [
+            {"event": "billing_requests fulfilled", "resource": "BRQ1", "outcome": "not a set-up BBMS started"},
+            {"event": "payments created", "resource": "PM-FIRST", "outcome": "not a payment BBMS knows"},
+        ]
+        run = ShadowJobRun.objects.create(
+            job="gocardless_webhook", run_for=timezone.localdate(), ran_at=NOW - timedelta(hours=12),
+            effects={"events": events},
+        )  # fmt: skip
+        section = compare.webhook_events([run], self.since, self.until)
+        self.assertEqual((section["differences"], section["explained"]), (0, 2))
+        labels = {row["resource"]: row["explained"] for row in section["rows"]}
+        self.assertEqual(labels, {"BRQ1": compare.SET_UP_ON_LEGACY, "PM-FIRST": compare.JOINED})
+        payments = compare.payments([], self.since, self.until)
+        self.assertEqual((payments["differences"], payments["explained"]), (0, 1))
+        self.assertEqual(payments["rows"][0]["explained"], compare.JOINED)
+
     def test_credit_and_the_total(self):
         sections, total = compare.build(
             since=self.since,

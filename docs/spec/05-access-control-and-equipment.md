@@ -659,3 +659,120 @@ person (5.2).
 - It's worked out when the page is opened; nothing extra is stored.
 - **With vouching (built 2026-11-15):** a "Vouches" column and a link to show only members who have reached the
   vouching threshold (below).
+
+## 5.11 Fire watch after hot work (added 2026-12-19; not built)
+
+Our insurers require the space to be **checked by eye for fire 60 minutes after any hot work**. Hot work means
+welding, the kiln, and brazing or anything else with a gas flame. Soldering irons don't count. All hot work is done
+in the **metal shop**.
+
+What the insurers care about is that **the space stays occupied for the hour** after hot work, and that someone
+looks for anything smouldering. They don't need to see records; they need our assurance that we enforce the rule.
+So BBMS notices when hot work has happened, makes sure the people in the space know a check is due, and tells the
+`fire safety` role when the rule is broken (below). It doesn't detect fire, and it doesn't replace the smoke alarms.
+(Decided 2026-12-20.)
+
+### The fire-watch node
+
+A new device in the metal shop with a fob reader, a display and a large **"Hot work"** button. It's a one-off, so a
+Raspberry Pi (or similar small Linux board) running ordinary Python is enough. It doesn't need the ESP32 firmware.
+- **Inputs:**
+  - a **current clamp** on each welder's supply, wired to the node, with a threshold set by an admin (live readings
+    help choose it, as for an equipment reader in current mode). The welders have no fob readers, and adding them
+    may be difficult, so the clamps are the only connection to the welders (decided 2026-12-20);
+  - the **button**, for hot work with nothing to measure, such as a gas torch;
+  - perhaps a **flame sensor** later, treated like the current clamp.
+- **New device role:** `fire_watch`, next to `entry`, `exit` and `equipment`. It has its own API key and heartbeat,
+  and it's monitored like the other devices (5.5). Monitoring matters here: a node that has gone quiet means watches
+  are being missed.
+
+### The watch
+
+| State | When | What the fire-watch node shows |
+|---|---|---|
+| **Normal** | no hot work in the last watch period | "No hot work. Press the button before using a torch." |
+| **Hot work** | a welder's current is above its threshold (or the flame sensor sees a flame) | "Hot work in progress" |
+| **Watching** | hot work ended, or the button was pressed, less than 60 minutes ago | "Fire check due at 19:05 (in 23 min). Someone must stay until then." |
+| **Check due** | 60 minutes have passed | "Fire check due now: look round the metal shop and the space, then tap your fob." |
+
+- **The 60 minutes start** when a welder's current **drops below the threshold** (and stays below it for about a
+  minute, so a pause between welds doesn't count), or when someone **presses the button**. Any further hot work,
+  including another press, restarts the 60 minutes from then. The period is a setting (02 §2.8: "fire watch:
+  minutes after hot work", 60).
+- A tap on the fire-watch node **before the check is due** records who is doing the hot work. This is optional: the
+  watch runs the same either way. ❓ Suggested: show "Thanks, Kim K. Fire check due at 19:05."
+- **One watch at a time.** New hot work during a watch extends that watch; it doesn't start another.
+
+### Ending a watch
+
+A watch ends in one of these ways, and the record says which (and who, where known):
+
+**Anyone can do the check**, including the person who did the hot work (decided 2026-12-20).
+
+1. **Checked by fob:** any current member taps their fob on the fire-watch node once the check is due.
+2. **Checked on the website:** while a check is due, BBMS shows a prominent **"Fire check done"** button. It appears
+   at the top of every page for any logged-in member, with when the hot work ended and what to look for. Pressing it
+   asks "Have you looked round the metal shop and the space?" before recording the check.
+3. **Assumed by exit:** a member **taps out on the exit reader after the check is due**. It's safe to assume they'd
+   have seen a fire on their way out. The record shows "assumed (exit tap)", not "checked".
+4. **Timed out:** nobody did any of these within a set time after the check became due. The record shows "not
+   checked", and the node goes back to normal. ❓ Suggested setting: "fire watch: give up after" **3 hours**.
+   Nobody tapping out doesn't prove the space was left empty, so this is reported as "not confirmed", not as a
+   breach (below).
+
+A check before the 60 minutes are up isn't accepted. The fire-watch node says "Too early: the check is due at 19:05",
+and the website button shows the countdown instead.
+
+### The exit reader during a watch
+
+- The exit node (5.4, "Occupancy screen") shows a banner while watching: **"Hot work in the metal shop ended at
+  18:05. Someone must stay until the fire check at 19:05."**, and "Fire check due now" once it's due.
+- **A tap out while watching** gets the notice on screen as well as the usual goodbye. If the member is the
+  **last one in** (by the occupancy estimate, 06 §6.7), it shows a stronger warning: "You're the last one in. The
+  fire check isn't due until 19:05: please stay, or ask someone else to." The door can't stop anyone leaving:
+  tapping out is a courtesy, and the warning is only advice.
+- A tap out after the check is due ends the watch (way 3 above): "Thanks: fire check recorded as you left."
+- The **v2 `access`** and **`occupancy`** replies for exit and entry readers gain
+  `"fire_watch": {"state": "watching", "hot_work_ended_at": <unix>, "check_due_at": <unix>}`, or `null` when
+  there's no watch. The current door firmware (v1) can't show this, so only the exit node will.
+
+### Rule breaches and records
+
+- **A breach** is the space being left **empty during the hour**: the **last person taps out**, by the occupancy
+  estimate (06 §6.7), before the check is due. BBMS notifies (06 §6.5) the `fire safety` role (a new role) and the
+  admins at once: "Fire watch broken: the last person (Kim K.) left at 18:40, 25 minutes before the fire check was
+  due. Hot work ended at 18:05 (welder 1)." Sent once per watch, key `<watch id>-left_empty`. The warning on the exit
+  reader (above) comes first, so the member had the chance to stay.
+- **Not confirmed:** a watch that **timed out** with no check and no breach is notified too, as a lesser message
+  ("Fire watch not confirmed: nobody did the check after hot work ended at 18:05"), key `<watch id>-timed_out`. It
+  may mean someone left without tapping out.
+- **Records, for our own use** (the insurers don't need them): every watch is kept with when it started and why
+  (which welder, the button, the flame sensor), who tapped in for hot work, when the check was due, how and when it
+  ended and by whom, and any breach. Admins and the `fire safety` role see the list under Equipment → "Fire
+  watches", so they can follow up a breach with the member concerned.
+- The fire-watch node's own events (current up and down, button presses, taps) are logged like other device events,
+  so a disputed watch can be reconstructed.
+
+### Offline
+
+The fire-watch node keeps its own timer and display, so it keeps working while BBMS can't be reached. It queues its
+events, with the times they happened, and sends them when it's back (as the v2 offline events do, 09 §9.7). While
+offline, a fob tap at the node to do the check is accepted on the spot if the fob is in its cached list of current
+members, and sent later. The exit node and the website show the watch only as BBMS knows it.
+
+### Device API (v2, sketch)
+
+- **`POST hot-work`** (fire-watch node only): `{"event": "started" | "ended" | "button" | "flame", "source":
+  "welder-1", "at": <unix>, "seq": n}`. The reply is the watch as BBMS now sees it.
+- **`POST access`** from a `fire_watch` device: replies `fire_check_recorded`, `hot_work_noted`, `too_early` or
+  `no_watch`, with the member's `display_name`.
+- **`GET fire-watch`**: the current watch for the node's screen (and the exit node), with an `ETag`.
+- **`GET allowed-fobs`** for a `fire_watch` device: current members with an active fob, for the offline check.
+- Website: `POST /fire-watch/check/` (logged-in current members) and the banner shown while a check is due.
+
+### Open questions
+
+- ❓ **The kiln** (left open, 2026-12-20) stays hot for hours after it switches off, and it may run unattended
+  overnight. Does its 60 minutes start when its current drops, or does the kiln need its own rule?
+- ❓ **Which welders**, and how many clamps the node needs.
+- ❓ **Who is in the `fire safety` role** to receive the breach notifications.
