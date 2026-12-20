@@ -450,6 +450,27 @@ front door's to tap people in from the bench. What the node does:
   says "Fire watch until 19:05", or "Thanks: fire check recorded as you left" once it's due, and the last one out
   before the check gets a red "You're the last one in" warning. Someone using a machine still counts as in.
 
+### The fake fire-watch node (added 2026-12-20)
+
+`/dev/fake-fire-watch/` (with `DEBUG` on, or on a demo site) is a pretend **fire-watch node** for the metal shop
+(05 §5.11), behaving as the Raspberry Pi one in the fire-watch-node repository does. Code:
+`templates/access/fake_fire_watch.html`, `static/access/fake_fire_watch.js` and `fake_fire_watch.css`. Make the demo
+node with `manage.py create_demo_exit` and paste the "Metal shop key" it prints.
+
+- **The device:** a landscape screen coloured by the watch (dark: no hot work; orange: hot work in progress, then
+  "Fire check due at 19:05 · in 23 min"; red: "Fire check due now"), the big "Hot work" button, a fob reader and a
+  network LED.
+- **The bench:** a slider for each current clamp and a checkbox for each flame sensor, as BBMS describes them at
+  check-in; "Quick ended" (5 seconds of quiet instead of 60); "Start a watch that's already due" (only while none is
+  running: BBMS never moves the end of hot work earlier, so to see a running watch fall due sooner, lower the
+  setting to 10 minutes); power and network switches; "Wipe the node's disk"; the request log.
+- **What it does:** `check-in` at boot and every `heartbeat_seconds` (sources, thresholds and the watch);
+  `fire-watch` every 30 s with `If-None-Match`; `hot-work` when a clamp goes above its threshold, and after the quiet
+  time when it drops (with the moment it dropped); `access` for a tap. `allowed-fobs` when the cache version changes.
+- **Offline:** it keeps time itself, accepts a check by a listed fob once it's due, and queues reports and checks in
+  "disk" (localStorage), sending them with `offline-events` when BBMS answers again.
+- Open the fake exit node beside it to see the same watch by the door.
+
 ## 9.9 Tests to write
 
 Follow the style of `apps/access/tests/test_api_v1.py` and `apps/equipment/tests/` (reuse

@@ -126,3 +126,4 @@ class Command(BaseCommand):
         for card, name, state, note in rows:
             self.stdout.write(f"  {card}  {name:<20} {state:<4} {note}")
         self.stdout.write("Open http://localhost:8000/dev/fake-exit/ and paste the keys.")
+        self.stdout.write("The metal shop key is for http://localhost:8000/dev/fake-fire-watch/ (05 §5.11).")

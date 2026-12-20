@@ -1,0 +1,42 @@
+/* Fake fire-watch node (templates/access/fake_fire_watch.html): a landscape HDMI panel, 16:9, laid out like the
+   Raspberry Pi node's screen (fire-watch-node/hardware.py). Sized in container units, so it scales like a panel. */
+.fire-node { width: min(100%, 640px); }
+.panel-wrap { background: #050505; padding: 12px; border-radius: 10px; }
+.fw-panel { position: relative; aspect-ratio: 16 / 9; container-type: inline-size; overflow: hidden;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  background: #10141a; color: #fff; font-family: system-ui, sans-serif; transition: background 0.4s, filter 0.3s; }
+.fw-panel.off { filter: brightness(0); }
+.fw-panel [hidden] { display: none !important; }
+.fw-panel.hot_work, .fw-panel.watching { background: #8a4a00; }
+.fw-panel.check_due { background: #b71c1c; }
+.fw-top { position: absolute; top: 3cqw; left: 0; right: 0; margin: 0; font-size: 2.8cqw; color: #e6e6e6; }
+.fw-headline { margin: 0 5cqw; font-size: 7.4cqw; font-weight: 700; line-height: 1.1; }
+.fw-detail { margin: 2.5cqw 7cqw 0; font-size: 4cqw; color: #f0f0f0; }
+.fw-offline { position: absolute; bottom: 2.5cqw; left: 0; right: 0; margin: 0; font-size: 2.8cqw; color: #ffe2a8; }
+.fw-toast { position: absolute; inset: auto 8cqw 6cqw; padding: 3cqw; border-radius: 2cqw; background: #1f6f3a;
+  box-shadow: 0 1.5cqw 4cqw rgba(0, 0, 0, 0.5); }
+.fw-toast.refused { background: #8a2020; }
+.fw-toast.unavailable { background: #5c3b00; }
+.fw-toast-main { margin: 0; font-size: 4.6cqw; font-weight: 700; }
+.fw-toast-small { margin: 1cqw 0 0; font-size: 3cqw; }
+.fw-boot { position: absolute; inset: 0; display: grid; place-items: center; background: #10141a; font-size: 3.6cqw;
+  color: #9aa4b2; }
+
+.fw-hardware { display: flex; align-items: center; justify-content: space-between; margin-top: 1rem; padding: 0 0.5rem; }
+.hot-work { width: 96px; height: 96px; border-radius: 50%; border: 6px solid #f2c200; background: #c62828; color: #fff;
+  font: 700 1rem/1.1 system-ui, sans-serif; cursor: pointer; box-shadow: inset 0 -7px 0 rgba(0, 0, 0, 0.3); }
+.hot-work:active { transform: translateY(3px); box-shadow: none; }
+.reader-pad { display: flex; align-items: center; gap: 0.6rem; font-size: 0.85rem; opacity: 0.8; }
+.reader-ring { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #8a8f98;
+  box-shadow: inset 0 0 0 6px #3a3d42, inset 0 0 0 9px #8a8f98; transition: border-color 0.2s, box-shadow 0.2s; }
+.reader-ring.read { border-color: #4cff3a; box-shadow: inset 0 0 0 6px #3a3d42, inset 0 0 0 9px #4cff3a; }
+
+.bench-reader label { color: var(--muted); }
+.bench-reader input { border-color: var(--border); }
+.controls .row { flex-wrap: wrap; margin: 0.5rem 0; }
+.controls input[type="password"] { color: var(--text); }
+.source { margin: 0.6rem 0; }
+.source-head { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.9rem; }
+.source-state.on { color: #c62828; font-weight: 700; }
+.source input[type="range"] { width: 100%; }
+.switch { display: block; margin: 0.4rem 0; }

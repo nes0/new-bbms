@@ -1,0 +1,92 @@
+{% load static %}<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fake fire-watch node</title>
+  {# A pretend fire-watch node in the metal shop (05 §5.11): a landscape screen, the "Hot work" button, a fob reader. #}
+  <link rel="stylesheet" href="{% static 'access/fake_device.css' %}">
+  <link rel="stylesheet" href="{% static 'access/fake_fire_watch.css' %}">
+</head>
+<body>
+<main class="bench">
+  <section class="device fire-node" aria-label="The fire-watch node">
+    <div class="device-top">
+      <span class="maker">BBMS fire-watch node · metal shop</span>
+      <span class="led-wrap" title="Network: green while BBMS answers">
+        <span id="led" class="led"></span> Network
+      </span>
+    </div>
+
+    <div class="panel-wrap">
+      <div id="panel" class="fw-panel off" aria-live="polite">
+        <p class="fw-top"><span id="space-name">Build Brighton</span> · metal shop · <span id="clock"></span></p>
+        <p id="headline" class="fw-headline">No hot work</p>
+        <p id="detail" class="fw-detail">Press the button before using a torch.</p>
+        <p id="offline" class="fw-offline" hidden>Can't reach BBMS: timing locally</p>
+        <div id="toast" class="fw-toast" hidden>
+          <p id="toast-main" class="fw-toast-main"></p>
+          <p id="toast-small" class="fw-toast-small"></p>
+        </div>
+        <div id="boot" class="fw-boot">Starting…</div>
+      </div>
+    </div>
+
+    <div class="fw-hardware">
+      <button id="hot-work" class="hot-work" type="button" title="The big panel button">HOT<br>WORK</button>
+      <div class="reader-pad" title="The fob reader beside the screen">
+        <span class="reader-ring"></span> Fob reader
+      </div>
+    </div>
+  </section>
+
+  <section class="controls" aria-label="Test bench">
+    <h1>Fake fire-watch node</h1>
+    <p class="hint">
+      The metal shop's fire-watch node (spec 05 §5.11), as the Raspberry Pi one behaves, through the v2 device API
+      (<code>check-in</code>, <code>hot-work</code>, <code>fire-watch</code>, <code>access</code>,
+      <code>allowed-fobs</code>, <code>offline-events</code>). Its inputs are the welders' current clamps (the sliders
+      below), the "Hot work" button and the fob reader. {% if DEMO_SITE %}The key is in the demo instructions.
+      {% else %}Make a demo node with <code>DEBUG=True .venv/bin/python manage.py create_demo_exit</code> and paste
+      the "Metal shop key" it prints. The fake exit node (<a href="{% url 'access:fake-exit' %}">/dev/fake-exit/</a>)
+      shows the same watch by the door.{% endif %}
+    </p>
+
+    <label class="field">Fire-watch node API key
+      <input id="key" type="password" autocomplete="off" spellcheck="false">
+    </label>
+
+    <div class="reader bench-reader">
+      <label for="card">Fob</label>
+      <input id="card" inputmode="numeric" autocomplete="off" placeholder="card number or 12-hex tag">
+      <button id="tap" class="tap" type="button">Tap</button>
+    </div>
+
+    <h2>Clamps and sensors</h2>
+    <p class="hint small">From BBMS at check-in (Admin → Fire watch → Hot work sources).</p>
+    <div id="sources"><p class="muted">None yet: check in first.</p></div>
+    <label class="switch"><input id="fast" type="checkbox"> Quick "ended": 5 seconds of quiet instead of 60</label>
+    <div class="row">
+      <button id="skip" type="button" title="Sends a weld that ended 61 minutes ago">Start a watch that's already due</button>
+    </div>
+    <p class="hint small">Only while no watch is running: BBMS never moves the end of hot work earlier. To see a
+      running watch fall due sooner, lower Admin → Settings → "Fire watch: minutes after hot work" (10 at least).</p>
+
+    <div class="switches">
+      <label class="switch"><input id="power" type="checkbox" checked> Power</label>
+      <label class="switch"><input id="network" type="checkbox" checked> BBMS reachable</label>
+    </div>
+    <p class="hint small">Queued while offline: <span id="queued">0</span></p>
+
+    <div class="row">
+      <button id="clearlog" type="button">Clear log</button>
+      <button id="forget" type="button" title="Clears the node's disk: the queue, the fob list and the last watch">Wipe the node's disk</button>
+    </div>
+
+    <h2>Requests</h2>
+    <ol id="log" class="log" reversed></ol>
+  </section>
+</main>
+<script src="{% static 'access/fake_fire_watch.js' %}"></script>
+</body>
+</html>

@@ -46,6 +46,15 @@ def fake_device(request):
     return render(request, "access/fake_device.html")
 
 
+def fake_fire_watch(request):
+    """A pretend fire-watch node in the metal shop (05 §5.11): its screen, the "Hot work" button, a fob reader and the
+    welders' current clamps on the bench. Only when DEBUG is on (or on a demo site); you paste a device key into it
+    (see `manage.py create_demo_exit`)."""
+    if not fakes.allowed():
+        raise Http404
+    return render(request, "access/fake_fire_watch.html")
+
+
 def fake_exit(request):
     """A pretend exit node by the door: a portrait screen listing who's in, and a fob reader (05 §5.4, "Occupancy
     screen"). Only when DEBUG is on; you paste a device key into it (see `manage.py create_demo_exit`)."""

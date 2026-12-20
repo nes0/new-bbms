@@ -21,6 +21,17 @@ class FakeExitPageTests(TestCase):
         self.assertContains(response, "access/fake_exit.js")
 
 
+class FakeFireWatchPageTests(TestCase):
+    def test_hidden_on_the_live_site(self):
+        self.assertEqual(self.client.get("/dev/fake-fire-watch/").status_code, 404)
+
+    @override_settings(DEBUG=True)
+    def test_shown_when_debugging(self):
+        response = self.client.get("/dev/fake-fire-watch/")
+        self.assertContains(response, "Fake fire-watch node")
+        self.assertContains(response, "access/fake_fire_watch.js")
+
+
 @override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="bbms-test-media-"))
 class CreateDemoExitTests(TestCase):
     def run_command(self):
@@ -40,6 +51,8 @@ class CreateDemoExitTests(TestCase):
         door_key = output.split("Front door API key (optional):")[1].split()[0]
         self.assertEqual(Device.for_api_key(exit_key).role, Device.Role.EXIT)
         self.assertEqual(Device.for_api_key(door_key).role, Device.Role.ENTRY)
+        node_key = output.split("Metal shop key (fire watch, opt):")[1].split()[0]
+        self.assertEqual(Device.for_api_key(node_key).role, Device.Role.FIRE_WATCH)
         people = screen.people()
         self.assertEqual(len(people), 5)
         names = [p["name"] for p in people]

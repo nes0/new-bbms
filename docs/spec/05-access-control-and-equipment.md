@@ -802,6 +802,7 @@ Documented for the firmware team in `docs/device-api-v2.md` ("Fire watch after h
   with `--fake`.
 - **The exit node's banner and warnings** are shown on the fake exit node (09 §9.8), which is the reference for the
   real one.
+- **A fake fire-watch node** to try it in a browser: `/dev/fake-fire-watch/` (09 §9.8).
 - **Not built yet:** live current readings in BBMS for choosing a clamp's threshold (the README calibrates on the Pi
   instead), and anything for the kiln (open question).
 
