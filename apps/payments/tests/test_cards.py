@@ -254,3 +254,29 @@ class SiteTests(CardTestCase):
         self.client.force_login(admin)
         for url in ("/admin/payments/cardcheckout/", "/admin/payments/stripeevent/"):
             self.assertEqual(self.client.get(url).status_code, 200)
+
+
+class RealClientTests(TestCase):
+    """The real Stripe client (no network): what it sends must be what the installed library's API version accepts.
+    The fake takes anything, which is how `payment_method_types` (refused since API 2026-09-30) got through."""
+
+    def test_checkout_sends_only_parameters_the_api_version_accepts(self):
+        from unittest import mock
+
+        from stripe.params.checkout._session_create_params import SessionCreateParams
+
+        client = cards.StripeCards("sk_test_not_used")
+        session = mock.Mock(id="cs_test_1", url="https://checkout.stripe.com/c/pay/cs_test_1")
+        with mock.patch.object(client._api.v1.checkout.sessions, "create", return_value=session) as create:
+            made = client.create_checkout(
+                amount_pence=1000,
+                description="Credit top-up",
+                email="ada.lovelace@example.com",
+                reference="CK-1",
+                success_url="https://bbms.example.org/pay/card/done/",
+                cancel_url="https://bbms.example.org/pay/card/cancelled/",
+            )
+        params = create.call_args.kwargs["params"]
+        self.assertEqual(set(params) - set(SessionCreateParams.__annotations__), set())
+        self.assertEqual(params["allowed_payment_method_types"], ["card"])
+        self.assertEqual(made, cards.Checkout("cs_test_1", "https://checkout.stripe.com/c/pay/cs_test_1"))

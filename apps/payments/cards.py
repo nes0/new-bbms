@@ -74,7 +74,8 @@ class StripeCards:
             self._api.v1.checkout.sessions.create,
             params={
                 "mode": "payment",
-                "payment_method_types": ["card"],
+                # Cards only. (API 2026-09-30.endive renamed this from payment_method_types, which it refuses.)
+                "allowed_payment_method_types": ["card"],
                 "line_items": [_line(amount_pence, description)],
                 "customer_email": email,
                 "client_reference_id": reference,
