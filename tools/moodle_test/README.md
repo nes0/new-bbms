@@ -19,7 +19,8 @@ and course-completion checks. It is **not** the space's live Moodle, which must 
 | Passwords (db, Moodle `admin`) | `/root/moodle-test/env` (root only; never print) |
 | Web-service token | `/root/moodle-test/data/bbms-token` (also `MOODLE_TOKEN` in staging's secrets) |
 | Containers | `moodle-web` (Apache on 127.0.0.1:8090, host network), `moodle-db` (Postgres on 127.0.0.1:5435, volume `moodle-test-pgdata`) |
-| nginx | `/etc/nginx/sites-available/moodle-test`, cert in `/etc/nginx/moodle-test/` |
+| nginx | `/etc/nginx/sites-available/moodle-test` (HTTPS on 8443) and `moodle-test-acme` (port 80, challenges only) |
+| Certificate | Let's Encrypt, in `/root/moodle-test/letsencrypt` (BBMS checks Moodle's certificate, so a self-signed one won't do) |
 | Cron | `/etc/cron.d/moodle-test` (every minute; course completion is worked out by Moodle's cron) |
 | Docker | `/etc/systemd/system/docker.service.d/no-proxy.conf` drops the old tunnel proxy, as outbound is open |
 
@@ -46,13 +47,31 @@ deletes the file. Staging must already have `OIDC_RSA_PRIVATE_KEY`, or Moodle's 
 
 - `OIDC_RSA_PRIVATE_KEY` and `MOODLE_TOKEN` are secrets in `.do/staging.yaml` (values in `~/.config/bbms-do/staging.env`).
 - Admin → Settings → Moodle's address: `https://moodle.165-232-43-142.sslip.io:8443`.
-- Equipment → the laser cutter → Moodle course id `2`.
+- Equipment → the laser cutter → Moodle course id `2` (tested 2026-12-21: Alan Turing logged in to Moodle with BBMS,
+  finished the course, and "check now" on `/account/training/` recorded it).
+
+Moodle's `config.php` also has debugging on (`$CFG->debug`, `debugdisplay`), which suits a test site only.
+
+## Renewing the certificate
+
+The first one (2026-12-21) runs out on **20 March 2027**. Let's Encrypt has to reach port 80, which the DigitalOcean
+firewall keeps closed, so open it only for the renewal (about 30 seconds):
+
+```sh
+FW=53150cf9-e261-4843-8f79-0a0c65ea2339; R="protocol:tcp,ports:80,address:0.0.0.0/0,address:::/0"
+doctl compute firewall add-rules $FW --inbound-rules "$R"
+ssh root@165.232.43.142 'docker run --rm --network host -v /root/moodle-test/letsencrypt:/etc/letsencrypt \
+  -v /var/www/acme:/var/www/acme certbot/certbot:latest renew && systemctl reload nginx'
+doctl compute firewall remove-rules $FW --inbound-rules "$R"
+```
+
+(`--network host` matters: Docker's bridge network is switched off on that droplet.)
 
 ## Removing it
 
 ```sh
 docker rm -f moodle-web moodle-db && docker volume rm moodle-test-pgdata
-rm -rf /root/moodle-test /etc/nginx/moodle-test /etc/nginx/sites-*/moodle-test /etc/cron.d/moodle-test
+rm -rf /root/moodle-test /etc/nginx/moodle-test /etc/nginx/sites-*/moodle-test* /etc/cron.d/moodle-test /var/www/acme
 systemctl reload nginx
 ```
 
