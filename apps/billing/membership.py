@@ -204,8 +204,17 @@ def start_leaving(member, *, cancel_mandate=True, paypal_cancelled=False):
     if cancel_mandate and member.mandate_id:
         gocardless.client().cancel_mandate(member.mandate_id)
     cancel_paypal = member.payment_method == Member.PaymentMethod.PAYPAL and not paypal_cancelled
+    paid_by_direct_debit = member.payment_method == Member.PaymentMethod.DIRECT_DEBIT
     _cancel_open_charges(member)
-    _set_status(member, Member.Status.LEAVING, payment_method="", mandate_id="")
+    extra = {}
+    if paid_by_direct_debit:
+        # Access continues to the end of the month paid for, counted from the payment day, not from the day the
+        # Direct Debit arrived (which is days later, and is what moves paid-until on, 03 §3.3). Only ever earlier.
+        # Not for other payers: a standing order or cash isn't always recorded against charges (decided 2026-12-21).
+        covered = covered_until(member)
+        if covered and member.subscription_expires and covered < member.subscription_expires:
+            extra["subscription_expires"] = covered
+    _set_status(member, Member.Status.LEAVING, payment_method="", mandate_id="", **extra)
     emails.send(member, "leaving", cancel_paypal=cancel_paypal)
     return member
 

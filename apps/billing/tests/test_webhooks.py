@@ -188,6 +188,29 @@ class MandateEventTests(WebhookTestCase):
         self.assertEqual(who.charges.get(charge_date=TODAY + timedelta(days=30)).status, "cancelled")
         self.assertEqual(self.gc.cancelled_mandates, [])  # GoCardless did it already
 
+    def test_leaving_ends_at_the_month_paid_for_from_the_payment_day(self):
+        """Legacy dates paid-until from the day the Direct Debit arrived; leaving brings it back to the charge date +
+        1 month, as legacy does (shadow report, 2026-12-21). Never later than it was."""
+        who, charge, payment_id = self.billed()
+        self.send(event("payments", "confirmed", {"payment": payment_id}, created_at="2026-12-18T10:00:00.000Z"))
+        who.refresh_from_db()
+        self.assertEqual(who.subscription_expires, date(2027, 1, 18))  # payment date + 1 month (03 §3.3)
+        self.send(event("mandates", "cancelled", {"mandate": who.mandate_id}))
+        who.refresh_from_db()
+        self.assertEqual((who.status, who.subscription_expires), ("leaving", membership.add_month(charge.charge_date)))
+
+        earlier = payer(subscription_expires=TODAY + timedelta(days=3))  # imported, nothing paid in BBMS: kept
+        membership.start_leaving(earlier)
+        earlier.refresh_from_db()
+        self.assertEqual(earlier.subscription_expires, TODAY + timedelta(days=3))
+
+    def test_other_payers_keep_their_paid_until_date_when_leaving(self):
+        who = payer(Member.PaymentMethod.STANDING_ORDER, subscription_expires=TODAY + timedelta(days=40))
+        Charge.objects.create(member=who, charge_date=TODAY - timedelta(days=60), status=Charge.Status.PAID)
+        membership.start_leaving(who)
+        who.refresh_from_db()
+        self.assertEqual((who.status, who.subscription_expires), ("leaving", TODAY + timedelta(days=40)))
+
     def test_a_credit_payer_just_loses_the_backup(self):
         who = payer(Member.PaymentMethod.CREDIT, mandate_id="MD-BACKUP")
         self.send(event("mandates", "cancelled", {"mandate": "MD-BACKUP"}))

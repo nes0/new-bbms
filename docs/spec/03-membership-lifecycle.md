@@ -301,6 +301,11 @@ Still to build: shadow-site comparisons (08), and heartbeat alerts for the other
 
 - **Member cancels Direct Debit**: mandate cancelled at GoCardless; `mandate_id` and method cleared; status → `leaving`;
   pending/due charges cancelled. Access continues until `subscription_expires`; then the 06:00 job marks them `left`.
+  For a Direct Debit payer, `subscription_expires` is first brought back to the end of the month they paid for,
+  counted from the **charge date** (the payment day), not from the day the payment arrived (§3.3 moves it on from
+  that, a few days later): the same rule as the legacy import's (08 §8.2), and what legacy does. It's only ever
+  moved earlier; a Direct Debit still on its way keeps its month. Not for other payers, whose standing orders or cash
+  aren't always recorded against charges (decided 2026-12-21, from the shadow report).
 - **Mandate cancelled at GoCardless** (bank, or member via their bank) → webhook → same as above.
 - **"Leave" button**: a `setting-up` account is **deleted outright**; anyone else → `leaving`. A PayPal payer is told to cancel the subscription at PayPal (BBMS can't).
 - **PayPal subscription cancelled or ended** (IPN `subscr_cancel` / `subscr_eot`) while the member still pays by PayPal → `leaving` (04 §4.4).
