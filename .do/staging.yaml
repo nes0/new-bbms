@@ -1,6 +1,6 @@
 # The staging site on DigitalOcean App Platform (spec 08 §8.3, layer 2; docs/deployment.md §9).
 #
-# Made-up data only (DEMO_SITE=True: seed_demo fills an empty database, the fakes stand in for GoCardless, Stripe,
+# Made-up data only (DEMO_SITE=True: seed_demo fills an empty database, the fakes stand in for Stripe,
 # PayPal, Discord and the devices). Emails are only written to the log. Nothing here reaches a real member,
 # payment or door. Moodle is a real but separate test Moodle on the clone droplet (tools/moodle_test/README.md), never
 # the space's live one; its address is the admin setting.
@@ -35,6 +35,10 @@ envs:
   # The test Moodle (06 §6.12): "Log in with BBMS" signing key, and the web-service token for course checks.
   - { key: OIDC_RSA_PRIVATE_KEY, value: "<secret:OIDC_RSA_PRIVATE_KEY>", type: SECRET }
   - { key: MOODLE_TOKEN, value: "<secret:MOODLE_TOKEN>", type: SECRET }
+  # GoCardless's SANDBOX (04 §4.2): no real money. A sandbox token only; the live API refuses it.
+  - { key: GOCARDLESS_ENVIRONMENT, value: sandbox }
+  - { key: GOCARDLESS_ACCESS_TOKEN, value: "<secret:GOCARDLESS_ACCESS_TOKEN>", type: SECRET }
+  - { key: GOCARDLESS_WEBHOOK_SECRET, value: "<secret:GOCARDLESS_WEBHOOK_SECRET>", type: SECRET }
 
 services:
   - name: web
