@@ -88,6 +88,15 @@ class Payment(models.Model):
         related_name="corrections",
         help_text="The earlier payment this one corrects.",
     )
+    funded_by = models.ForeignKey(
+        "self",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="funded",
+        help_text="For a charge paid from credit as money arrived: the payment that brought the money in (so a refund "
+        "or reversal of it can undo the charge, 04 §4.4).",
+    )
     created_at = models.DateTimeField(default=timezone.now)
     paid_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(

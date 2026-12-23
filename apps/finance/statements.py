@@ -34,8 +34,6 @@ from decimal import Decimal, InvalidOperation
 from django.db import transaction
 from django.utils import timezone
 
-from apps.billing import membership
-from apps.billing.models import Charge
 from apps.members.models import Member
 from apps.payments import services
 from apps.payments.models import Payment
@@ -363,36 +361,13 @@ def _remember(line, member, by):
 
 
 def _pay(line, member, action, by) -> tuple[Payment, str]:
+    """The money goes into the member's credit, which then pays what they owe, oldest first, as paid on the bank
+    date (decided 2026-12-22, 03 §3.7). "Subscription" is finance saying it's for what they owe, so it does that even
+    for a Direct Debit payer; a "credit top-up" only for members who don't pay by Direct Debit."""
+    from apps.billing.billing import settle_from_credit
+
     note = f"From the bank statement: {line.description}"
     fields = {"created_at": _when(line.date), "paid_at": _when(line.date), "created_by": by, "note": note}
-    if action == SUBSCRIPTION:
-        member = Member.objects.select_for_update().get(pk=member.pk)
-        charge = (
-            member.charges.select_for_update()
-            .filter(kind=Charge.Kind.SUBSCRIPTION, status__in=(Charge.Status.PENDING, *Charge.UNPAID))
-            .order_by("charge_date")
-            .first()
-        )
-        if charge is not None:
-            charge.amount_pence = line.amount_pence
-            charge.save(update_fields=["amount_pence"])
-            payment = services.record_payment(
-                member,
-                Payment.Reason.SUBSCRIPTION,
-                Payment.Source.STANDING_ORDER,
-                line.amount_pence,
-                charge=charge,
-                reference=f"charge {charge.pk}",
-                **fields,
-            )
-            membership.charge_paid(charge, line.date)
-            if member.payment_method == Member.PaymentMethod.STANDING_ORDER:
-                member.monthly_subscription_pence = line.amount_pence
-                member.save(update_fields=["monthly_subscription_pence"])
-            return payment, f"Paid their subscription due {charge.charge_date:%d %b %Y}."
-        outcome = "No subscription was waiting to be paid, so it was added to their credit."
-    else:
-        outcome = "Added to their credit."
     payment = services.record_payment(
         member,
         Payment.Reason.BALANCE,
@@ -401,7 +376,13 @@ def _pay(line, member, action, by) -> tuple[Payment, str]:
         reference=line.reference or "bank statement",
         **fields,
     )
-    return payment, outcome
+    paid = settle_from_credit(member, line.date, funded_by=payment, even_direct_debit=action == SUBSCRIPTION)
+    if paid:
+        what = "; ".join(f"{c.get_kind_display().lower()} due {c.charge_date:%d %b %Y}" for c in paid)
+        return payment, f"Added to their credit, which paid their {what}."
+    if action == SUBSCRIPTION:
+        return payment, "Nothing was waiting to be paid, so it was added to their credit."
+    return payment, "Added to their credit."
 
 
 def decide(line, action, member, by, *, remember=True):

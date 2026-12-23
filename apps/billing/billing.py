@@ -157,10 +157,9 @@ def bill_member(member, today: date) -> str:
             return "no mandate"
         _bill_by_direct_debit(member, charges)
         return "direct debit"
-    if method == Member.PaymentMethod.PAYPAL:
-        return _bill_paypal_payer(member, charges, today)
-    # Standing orders are matched by the statement import (04 §4.6); cash is recorded by an admin.
-    return "paid outside BBMS"
+    # PayPal, standing order and cash payers (and anyone without a method, an honorary member renting a locker, say):
+    # what they send goes into their credit, and their charges are paid from it (decided 2026-12-22, 03 §3.7).
+    return _bill_waiting_for_money(member, charges, today)
 
 
 def _bill_from_credit(member, charges, today) -> str:
@@ -188,9 +187,10 @@ def _bill_from_credit(member, charges, today) -> str:
     return "credit too low"
 
 
-def _bill_paypal_payer(member, charges, today) -> str:
-    """PayPal pays by itself (04 §4.4). A payment that came before its charge went to credit, so a due charge is
-    taken from credit if there's enough; otherwise it waits for PayPal, without emailing the member.
+def _bill_waiting_for_money(member, charges, today) -> str:
+    """A member whose money BBMS can't take itself (PayPal, standing order, cash): their payments go into their credit
+    (04 §4.4, §4.6), so a due charge is taken from credit if there's enough. Otherwise it waits for their next payment,
+    without emailing them yet: `settle_from_credit` tells them if that payment isn't enough.
     """
     waiting = 0
     for charge in charges:
@@ -200,7 +200,98 @@ def _bill_paypal_payer(member, charges, today) -> str:
             waiting += 1
             continue
         membership.charge_paid(charge, today)
-    return "waiting for paypal" if waiting else "paid from credit"
+    return "waiting for their payment" if waiting else "paid from credit"
+
+
+def _settle_order(charge):
+    """Oldest first; on the same day the subscription before locker rent."""
+    return (charge.charge_date, charge.kind != Charge.Kind.SUBSCRIPTION, charge.pk)
+
+
+@transaction.atomic
+def settle_from_credit(member, paid_on: date, *, funded_by=None, even_direct_debit=False, tell=True) -> list[Charge]:
+    """Money has just come into the member's credit (decided 2026-12-22, 03 §3.7): pay their waiting charges from it,
+    oldest first, stopping at the first one it can't cover (so a later charge never jumps an older one). Each charge
+    counts as paid on `paid_on`, the day the money arrived (a bank statement's date, not the day it was imported).
+    `funded_by` is the payment that brought the money in, so a refund of it can undo these (`undo_funded`).
+
+    Not for Direct Debit payers, whose charges GoCardless collects, unless finance says this money is for them
+    (`even_direct_debit`). If something is still waiting, the member is told once (`tell`). Returns the charges paid.
+    """
+    member = Member.objects.select_for_update().get(pk=member.pk)
+    if member.payment_method == Member.PaymentMethod.DIRECT_DEBIT and not even_direct_debit:
+        return []
+    waiting = sorted(
+        Charge.objects.select_for_update(of=("self",))
+        .filter(member=member, status__in=Charge.UNPAID)
+        .select_related("rental__locker", "member"),
+        key=_settle_order,
+    )
+    paid = []
+    for index, charge in enumerate(waiting):
+        amount = charge.amount_pence or amount_for(charge)
+        if not amount:
+            continue
+        if charge.amount_pence != amount:
+            charge.amount_pence = amount
+            charge.save(update_fields=["amount_pence"])
+        try:
+            services.pay_from_credit(
+                member, charge.reason, amount, charge=charge, reference=_ref(charge), funded_by=funded_by
+            )
+        except services.InsufficientCredit:
+            if tell:
+                _tell_still_waiting(member, waiting[index:])
+            break
+        membership.charge_paid(charge, paid_on)
+        paid.append(charge)
+    return paid
+
+
+def _tell_still_waiting(member, charges):
+    untold = [c for c in charges if c.member_told_at is None and c.amount_pence]
+    if not untold:
+        return
+    total = sum(c.amount_pence for c in charges if c.amount_pence)
+    emails.send(
+        member, "credit_too_low", what=_what(untold), amount=_pounds(total), credit=_pounds(credit_pence(member))
+    )
+    Charge.objects.filter(pk__in=[c.pk for c in untold]).update(member_told_at=timezone.now())
+
+
+@transaction.atomic
+def undo_funded(payment, today: date) -> list[Charge]:
+    """A payment that went into credit has been refunded or reversed, leaving the member's credit below £0: undo the
+    charges it paid as it arrived (`settle_from_credit`), latest first, until their credit is back to £0 or more. Each
+    is a correcting entry (the money goes back into credit) and the charge is unpaid again (03 §3.6)."""
+    member = Member.objects.select_for_update().get(pk=payment.member_id)
+    undone = []
+    funded = (
+        Payment.objects.select_for_update()
+        .filter(funded_by=payment, corrections__isnull=True, status=Payment.Status.PAID)
+        .select_related("charge")
+        .order_by("-pk")
+    )
+    for paid in funded:
+        if credit_pence(member) >= 0:
+            break
+        Payment.objects.create(
+            member=member,
+            reason=paid.reason,
+            source=Payment.Source.BALANCE,
+            amount_pence=-paid.amount_pence,
+            charge=paid.charge,
+            reference=paid.reference,
+            corrects=paid,
+            paid_at=timezone.now(),
+            note=f"Undone: the payment that paid it (#{payment.pk}) was refunded or reversed",
+        )
+        if paid.charge is not None:
+            charge = Charge.objects.select_for_update(of=("self",)).select_related("member").get(pk=paid.charge_id)
+            if charge.status == Charge.Status.PAID:
+                membership.charge_failed(charge, today)
+                undone.append(charge)
+    return undone
 
 
 def _ref(charge):
@@ -360,21 +451,19 @@ MINIMUM_FIRST_RENT_PENCE = 100  # GoCardless can't take less than £1; a smaller
 
 
 def rent_payment_problem(member) -> str | None:
-    """Why this member can't pay locker rent monthly, or None. Rent is paid by Direct Debit or from credit (with or
-    without Direct Debit as a backup); other payers set one of those up first (06 §6.2)."""
-    method = member.payment_method
-    if method == Member.PaymentMethod.CREDIT:
-        return None
-    if method == Member.PaymentMethod.DIRECT_DEBIT:
-        return None if member.mandate_id else "Your Direct Debit isn't set up yet."
-    return "Locker rent is paid monthly by Direct Debit or from your member credit. Set one of those up first."
+    """Why this member can't pay locker rent monthly, or None. Rent is paid the same way as their subscription,
+    whatever that is (decided 2026-12-22, 06 §6.2); only a Direct Debit payer whose mandate has gone can't."""
+    if member.payment_method == Member.PaymentMethod.DIRECT_DEBIT and not member.mandate_id:
+        return "Your Direct Debit isn't set up yet."
+    return None
 
 
 @transaction.atomic
 def take_first_rent(rental, today: date) -> int:
-    """Take the first rent for a newly rented locker: from the rental's start to the member's next payment day, from
-    credit or by Direct Debit. From then on it's billed with everything else on their payment day. Returns what was
-    taken (0 if nothing was). Raises LockerError if it can't be paid; the caller's transaction then undoes the rental.
+    """Take the first rent for a newly rented locker: from the rental's start to the member's next payment day, by
+    Direct Debit for a Direct Debit payer, otherwise from credit. From then on it's billed with everything else on
+    their payment day. Returns what was taken (0 if nothing was). Raises LockerError if it can't be paid; the caller's
+    transaction then undoes the rental.
     """
     from apps.storage import rules as storage
 
@@ -398,14 +487,16 @@ def take_first_rent(rental, today: date) -> int:
         status=Charge.Status.DUE,
         first_rent=True,
     )
-    if member.payment_method == Member.PaymentMethod.CREDIT:
+    if member.payment_method != Member.PaymentMethod.DIRECT_DEBIT:
+        # Paid now, from credit, whatever their method (decided 2026-12-22): no locker before the money is there. A
+        # credit payer with a Direct Debit as backup is billed by it instead if their credit is short.
         try:
             services.pay_from_credit(member, charge.reason, amount, charge=charge, reference=_ref(charge))
         except services.InsufficientCredit as error:
-            if not member.mandate_id:
+            if not (member.payment_method == Member.PaymentMethod.CREDIT and member.mandate_id):
                 raise storage.LockerError(
                     f"The first rent is £{_pounds(amount)} and you have £{_pounds(error.credit)} of credit. "
-                    "Top up your credit first."
+                    "Top up your credit first (by card or PayPal), then rent the locker."
                 ) from error
         else:
             membership.charge_paid(charge, today)

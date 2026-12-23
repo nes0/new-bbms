@@ -168,13 +168,15 @@ rent (the storage team is emailed when a rent payment finally fails), rent charg
 a rental ends, and rentals end when a member leaves. Built 2026-11-08: **self-service renting** and **rent notice** (below).
 
 ### Self-service renting: build status (2026-11-08)
-- On `/lockers/` a member who pays by **Direct Debit** or **member credit** (and is active or honorary, within their
-  limit, with a confirmed email address) picks an available locker, sees what they'll pay, and rents it. Other
-  payers are told to set one of those up first.
+- On `/lockers/` a member (active or honorary, within their limit, with a confirmed email address) picks an
+  available locker, sees what they'll pay, and rents it. **Any payment method** (decided 2026-12-22): rent is paid
+  the same way as the subscription (03 §3.7). Only a Direct Debit payer without a mandate is told to set one up.
 - **First payment** (the suggested rule): the rent for the days from today to the member's next payment day
   (rent × days ÷ days in that month's cycle, rounded to the penny); renting on the payment day itself pays a whole
-  month. It's taken at once: from credit, or by Direct Debit (also when a credit payer has too little and a mandate
-  as backup). Too little credit and no mandate, or GoCardless unreachable, and nothing is rented. A first payment
+  month. It's taken at once: by Direct Debit for a Direct Debit payer, otherwise **from credit** (also for PayPal,
+  standing order and cash payers, who top up by card or PayPal first if they need to; a credit payer with too little
+  and a mandate as backup is billed by Direct Debit). Too little credit and no backup, or GoCardless unreachable, and
+  nothing is rented: no locker before the money is there. A first payment
   under **£1** (renting the day before the payment day) isn't taken, as GoCardless can't collect less. It's recorded
   as a locker-rent charge marked "first rent", whose amount billing never recalculates; from the payment day the
   full rent is billed with the subscription as before. An honorary member with no payment day gets today's.

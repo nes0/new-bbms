@@ -46,7 +46,10 @@
 
   <section>
     <h2>Direct Debit</h2>
-    {% if member.mandate_id %}
+    {% if member.mandate_id and member.payment_method == "paypal" %}
+      <p class="ok">Your Direct Debit is still set up, but isn't used while you pay by PayPal. To use it again, choose
+        "Pay by Direct Debit" below.</p>
+    {% elif member.mandate_id %}
       <p class="ok">Your Direct Debit is set up.</p>
     {% elif discord_first %}
       <p>First, <a href="{% url 'discord:page' %}">link your Discord account</a>: every member joins our Discord
@@ -69,9 +72,12 @@
         <form method="post" action="{% url 'billing:paypal-start' %}">{% csrf_token %}
           <button type="submit">Start a new PayPal subscription for {{ member.monthly_subscription_pence|pounds }} a month</button></form>
       {% else %}
-        <h2>No UK bank account?</h2>
+        <h2>{% if member.payment_method %}Pay by PayPal instead?{% else %}No UK bank account?{% endif %}</h2>
         <p>You can pay each month by a PayPal subscription instead. PayPal costs the space a lot more than Direct
-          Debit, so please only use it if you can't use a Direct Debit.</p>
+          Debit, so please only use it if you can't use a Direct Debit.{% if member.payment_method == "gocardless-variable" %}
+          Once your PayPal subscription starts, your Direct Debit is no longer used (it stays set up, so you can
+          switch back).{% elif member.payment_method == "balance" %} Once your PayPal subscription starts, your
+          subscription is no longer taken from your credit.{% endif %}</p>
         <form method="post" action="{% url 'billing:paypal-start' %}">{% csrf_token %}
           <button type="submit">Subscribe with PayPal</button></form>
       {% endif %}
@@ -83,26 +89,47 @@
       <h2>Or pay from your credit</h2>
       <p>Your subscription is taken from your credit each month, so keep it topped up. If it runs out, your
         membership is suspended.</p>
-      <form method="post" action="{% url 'billing:credit-start' %}">{% csrf_token %}
-        <button type="submit">Pay from my credit</button></form>
+      {% if member.status == "setting-up" and credit_pence < member.monthly_subscription_pence %}
+        <p>Your first month ({{ member.monthly_subscription_pence|pounds }}) is taken from your credit as soon as you
+          choose this, so you need that much first. You have {{ credit_pence|pounds }}.</p>
+        <p><a href="{% url 'payments:credit' %}">Top up your credit</a> by card or PayPal: it's there at once. A bank
+          transfer arrives when the treasurer next records the bank statement, and cash when a trustee records it.
+          Then come back here.</p>
+      {% else %}
+        <form method="post" action="{% url 'billing:credit-start' %}">{% csrf_token %}
+          <button type="submit">Pay from my credit{% if member.status == "setting-up" %} (first month {{ member.monthly_subscription_pence|pounds }} now){% endif %}</button>
+        </form>
+      {% endif %}
     </section>
   {% endif %}
 
   {% if can_switch %}
     <section>
       <h2>Change how you pay</h2>
-      <form method="post" action="{% url 'billing:change-method' %}">{% csrf_token %}
-        {% if member.payment_method == "gocardless-variable" %}
-          <input type="hidden" name="method" value="balance">
-          <p>Pay from your credit instead. Your Direct Debit stays as a backup if your credit runs low.</p>
-          <button type="submit">Pay from credit</button>
-        {% elif member.payment_method == "paypal" %}
-          <p>Pay from your credit instead, then cancel your PayPal subscription in your PayPal account.</p>
+      <p>Your subscription{% if member.payment_method != "gocardless-variable" %} and any locker rent are paid from
+        your credit: whatever you pay goes into it.{% else %} and any locker rent are taken by Direct Debit.{% endif %}
+        {% if member.payment_method == "paypal" %}If you switch, cancel your PayPal subscription in your PayPal
+        account.{% elif member.payment_method == "standing-order" %}If you switch, cancel your standing order with
+        your bank.{% endif %}</p>
+      <form method="post" action="{% url 'billing:change-method' %}" class="stack">{% csrf_token %}
+        {% if member.payment_method != "gocardless-variable" and member.mandate_id %}
+          <button type="submit" name="method" value="gocardless-variable">Pay by Direct Debit</button>
+        {% endif %}
+        {% if member.payment_method != "balance" %}
           <button type="submit" name="method" value="balance">Pay from credit</button>
-          {% if member.mandate_id %}<button type="submit" name="method" value="gocardless-variable">Pay by Direct Debit</button>{% endif %}
-        {% elif member.mandate_id %}
-          <input type="hidden" name="method" value="gocardless-variable">
-          <button type="submit">Pay by Direct Debit</button>
+          <p class="hint">Top up your credit by card or PayPal whenever you like.{% if member.payment_method == "gocardless-variable" %}
+            Your Direct Debit stays as a backup if your credit runs low.{% endif %}</p>
+        {% endif %}
+        {% if member.payment_method != "standing-order" %}
+          <button type="submit" name="method" value="standing-order">Pay by standing order</button>
+          <p class="hint">{% if bank.sort_code and bank.account %}Set up a monthly standing order to
+            {{ bank.name|default:"the space" }}, sort code {{ bank.sort_code }}, account {{ bank.account }},
+            reference {{ bank.reference }}.{% else %}A trustee will give you the space's bank details.{% endif %}
+            It reaches your credit when the treasurer records the bank statement.</p>
+        {% endif %}
+        {% if member.payment_method != "cash" %}
+          <button type="submit" name="method" value="cash">Pay in cash</button>
+          <p class="hint">Pay a trustee, who adds it to your credit.</p>
         {% endif %}
       </form>
     </section>

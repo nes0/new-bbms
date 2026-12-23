@@ -192,8 +192,7 @@ def _record(member, reason, amount, fields, note=""):
 
 
 def _payment(notification, member, data, today) -> str:
-    from apps.billing import billing, emails
-    from apps.billing.models import Charge
+    from apps.billing import emails
 
     txn_id = data.get("txn_id", "")
     if not txn_id:
@@ -229,27 +228,25 @@ def _payment(notification, member, data, today) -> str:
             logger.warning("PayPal top-up %s for member %s is outside the limits; recorded", txn_id, member.pk)
         payment = services.record_payment(member, Payment.Reason.BALANCE, Payment.Source.PAYPAL, amount, **fields)
         notification.payment = payment
-        return f"member {member.pk}: credit top-up (payment {payment.pk})"
+        return f"member {member.pk}: credit top-up (payment {payment.pk}){_settled(member, payment, today)}"
 
-    # A subscription payment.
+    # A subscription payment: into their credit, which then pays what they owe (decided 2026-12-22, 03 §3.7).
     if member.status == Member.Status.SETTING_UP:
         _set_up(member, data.get("subscr_id", ""), today, signup=False)
     elif data.get("subscr_id") and not member.paypal_subscription_id:
         Member.objects.filter(pk=member.pk).update(paypal_subscription_id=data["subscr_id"])
-    charge = (
-        Charge.objects.filter(member=member, kind=Charge.Kind.SUBSCRIPTION, status__in=Charge.UNPAID)
-        .order_by("charge_date", "pk")
-        .first()
-    )
-    if charge is not None:
-        payment = billing.pay_charge(charge, Payment.Source.PAYPAL, today, amount_pence=amount, **fields)
-        notification.payment = payment
-        return f"member {member.pk}: paid charge {charge.pk} (payment {payment.pk})"
     payment = services.record_payment(
         member, Payment.Reason.BALANCE, Payment.Source.PAYPAL, amount, note="PayPal subscription payment", **fields
     )
     notification.payment = payment
-    return f"member {member.pk}: no charge waiting, so added to credit (payment {payment.pk})"
+    return f"member {member.pk}: into credit (payment {payment.pk}){_settled(member, payment, today)}"
+
+
+def _settled(member, payment, today) -> str:
+    from apps.billing import billing
+
+    paid = billing.settle_from_credit(member, today, funded_by=payment)
+    return f", which paid charge{'s' if len(paid) != 1 else ''} {', '.join(str(c.pk) for c in paid)}" if paid else ""
 
 
 def _limits():
@@ -289,12 +286,19 @@ def _reversal(notification, data, status, today) -> str:
     )
     notification.payment = payment
     charge = original.charge
-    if charge is not None:
+    if charge is not None:  # (paid a charge directly: PayPal payments before 2026-12-22)
         charge = Charge.objects.select_for_update(of=("self",)).select_related("member").get(pk=charge.pk)
         if amount < 0 and charge.status == Charge.Status.PAID:
             membership.charge_failed(charge, today)
         elif amount > 0 and charge.status == Charge.Status.FAILED:
             membership.charge_paid(charge, today)
+    elif original.member is not None:
+        from apps.billing import billing
+
+        if amount < 0:  # the charges it paid from credit are unpaid again, as far as the credit is now short
+            billing.undo_funded(original, today)
+        else:  # the money is back: it pays what's waiting again
+            billing.settle_from_credit(original.member, today, funded_by=original, tell=False)
     emails.tell_role(
         FINANCE,
         "paypal_reversal",
@@ -319,5 +323,14 @@ def _cancelled(member, subscr_id) -> str:
         return f"member {member.pk}: an old subscription; nothing to do"
     if member.status not in (Member.Status.ACTIVE, Member.Status.SUSPENDED):
         return f"member {member.pk} is {member.get_status_display().lower()}: nothing to do"
+    if member.mandate_id:
+        # Kept from before they switched to PayPal. They're leaving, so it's cancelled too, but if GoCardless can't be
+        # reached that mustn't stop them leaving: it's only logged.
+        from apps.billing import gocardless
+
+        try:
+            gocardless.client().cancel_mandate(member.mandate_id)
+        except gocardless.GoCardlessError as error:
+            logger.warning("Member %s: couldn't cancel their unused Direct Debit: %s", member.pk, error)
     membership.start_leaving(member, cancel_mandate=False, paypal_cancelled=True)
     return f"member {member.pk}: PayPal subscription ended, so they're leaving"

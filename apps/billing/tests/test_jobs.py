@@ -145,11 +145,16 @@ class BillDirectDebitTests(BillingTestCase):
         self.assertEqual(Charge.objects.get().status, "due")
         self.assertFalse(Payment.objects.exists())
 
-    def test_standing_orders_are_left_for_the_statement_import(self):
-        payer(Member.PaymentMethod.STANDING_ORDER)
+    def test_standing_order_and_cash_payers_charges_are_paid_from_credit(self):
+        # Their money goes into credit (decided 2026-12-22): a charge is paid from it, or waits for their payment.
+        waiting = payer(Member.PaymentMethod.STANDING_ORDER)
+        cash = payer(Member.PaymentMethod.CASH)
+        top_up(cash, 2500)
         billing.create_charges(TODAY)
-        self.assertEqual(billing.bill_members(TODAY), {"paid outside BBMS": 1})
-        self.assertEqual(Charge.objects.get().status, "due")
+        self.assertEqual(billing.bill_members(TODAY), {"waiting for their payment": 1, "paid from credit": 1})
+        self.assertEqual(Charge.objects.get(member=waiting).status, "due")
+        self.assertEqual(Charge.objects.get(member=cash).status, "paid")
+        self.assertEqual(mail.outbox, [])  # told only if a payment that arrives isn't enough
 
 
 class OnItsWayTests(BillingTestCase):
@@ -231,13 +236,18 @@ class CheckMembershipsTests(BillingTestCase):
     def test_active_member_is_suspended_after_the_grace_period(self):
         late = payer(subscription_expires=TODAY - timedelta(days=11))
         within = payer(subscription_expires=TODAY - timedelta(days=10))
-        standing_order = payer(Member.PaymentMethod.STANDING_ORDER, subscription_expires=TODAY - timedelta(days=100))
+        # Standing orders: 45 days (decided 2026-12-23).
+        standing_order = payer(Member.PaymentMethod.STANDING_ORDER, subscription_expires=TODAY - timedelta(days=45))
+        standing_order_late = payer(
+            Member.PaymentMethod.STANDING_ORDER, subscription_expires=TODAY - timedelta(days=46)
+        )
         honorary = payer(status=Member.Status.HONORARY)
-        self.assertEqual(self.check()["suspended"], 1)
+        self.assertEqual(self.check()["suspended"], 2)
         for who, status in (
             (late, "suspended"),
             (within, "active"),
             (standing_order, "active"),
+            (standing_order_late, "suspended"),
             (honorary, "honorary"),
         ):
             who.refresh_from_db()

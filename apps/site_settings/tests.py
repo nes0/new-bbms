@@ -32,7 +32,7 @@ DEFAULTS = {
     "lockers_per_member": "1",
     "admin_minimum_subscription_pounds": "5",
     "grace_direct_debit_days": "10",
-    "grace_standing_order_days": "183",
+    "grace_standing_order_days": "45",
     "grace_other_days": "7",
     "suspended_to_left_days": "30",
     "dd_retry_mode": "bbms",

@@ -97,7 +97,10 @@ def _record(member, purpose, source, amount, *, equipment=None, charge=None, tod
     from apps.billing import billing
 
     if purpose == Purpose.TOP_UP:
-        return services.record_payment(member, Payment.Reason.BALANCE, source, amount, **fields)
+        payment = services.record_payment(member, Payment.Reason.BALANCE, source, amount, **fields)
+        # Money into credit pays what's waiting, unless they pay by Direct Debit (decided 2026-12-22, 03 §3.7).
+        billing.settle_from_credit(member, today or timezone.localdate(), funded_by=payment)
+        return payment
     if purpose == Purpose.INDUCTION:
         return services.pay_induction(member, equipment, source, amount_pence=amount, **fields)
     if purpose == Purpose.KEY_DEPOSIT:

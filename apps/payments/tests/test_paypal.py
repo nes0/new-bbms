@@ -9,7 +9,7 @@ from django.core import mail
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from apps.billing import billing, membership
+from apps.billing import billing, gocardless, membership
 from apps.billing.models import Charge
 from apps.billing.tests.helpers import payer
 from apps.equipment.tests.helpers import member as make_member
@@ -89,8 +89,12 @@ class JoiningTests(PayPalTestCase):
         charge.refresh_from_db()
         joiner.refresh_from_db()
         self.assertEqual(charge.status, "paid")
+        # Into their credit, with PayPal's fee; the credit paid the charge (decided 2026-12-22, 03 §3.7).
+        money_in = Payment.objects.get(member=joiner, source="paypal")
+        self.assertEqual((money_in.reason, money_in.amount_pence, money_in.fee_pence), ("balance", 2500, 103))
         payment = charge.payments.get()
-        self.assertEqual((payment.source, payment.amount_pence, payment.fee_pence), ("paypal", 2500, 103))
+        self.assertEqual((payment.source, payment.amount_pence, payment.funded_by), ("balance", 2500, money_in))
+        self.assertEqual(credit_pence(joiner), 0)
         self.assertEqual(joiner.subscription_expires, membership.add_month(self.today))
         self.assertIn("welcome", mail.outbox[0].subject.lower())
 
@@ -103,12 +107,47 @@ class JoiningTests(PayPalTestCase):
         )
         self.assertEqual(Charge.objects.get(member=joiner).status, "paid")
 
-    def test_not_offered_to_members_paying_another_way(self):
+    def test_a_direct_debit_payer_can_switch_to_paypal_and_back(self):
+        # Decided 2026-12-22: Direct Debit ⇄ PayPal both ways (03 §3.7).
+        gocardless.reset_fake()
         dd = payer()
         self.client.force_login(dd)
-        self.assertNotContains(self.client.get("/account/payment/"), "Subscribe with PayPal")
-        self.client.post("/account/payment/paypal/")
-        self.assertFalse(PayPalNotification.objects.exists())
+        page = self.client.get("/account/payment/")
+        self.assertContains(page, "Pay by PayPal instead?")
+        self.assertContains(page, "Subscribe with PayPal")
+        params = parse_qs(urlparse(self.client.post("/account/payment/paypal/")["Location"]).query)
+        self.assertEqual(params["cmd"], ["_xclick-subscriptions"])
+
+        self.ipn(txn_type="subscr_signup", subscr_id="I-NEW", custom=params["custom"][0], payer_email=dd.email)
+        dd.refresh_from_db()
+        self.assertEqual((dd.status, dd.payment_method, dd.paypal_subscription_id), ("active", "paypal", "I-NEW"))
+        self.assertEqual(dd.mandate_id, "MD-TEST1")  # kept, unused, so they can switch back
+        self.assertContains(self.client.get("/account/payment/"), "isn't used while you pay by PayPal")
+        # A charge now waits for PayPal: no Direct Debit is taken.
+        Charge.objects.create(member=dd, kind=Charge.Kind.SUBSCRIPTION, charge_date=self.today, status="due")
+        billing.bill_member(dd, self.today)
+        self.assertEqual(gocardless.fake().payments, {})
+
+        response = self.client.post("/account/payment/method/", {"method": "gocardless-variable"}, follow=True)
+        self.assertContains(response, "cancel your PayPal subscription")
+        dd.refresh_from_db()
+        self.assertEqual(dd.payment_method, "gocardless-variable")
+        # Cancelling the PayPal subscription afterwards changes nothing.
+        self.ipn(txn_type="subscr_cancel", subscr_id="I-NEW", payer_email=dd.email)
+        dd.refresh_from_db()
+        self.assertEqual((dd.status, dd.mandate_id), ("active", "MD-TEST1"))
+
+    def test_a_credit_payer_can_switch_to_paypal(self):
+        who = payer(Member.PaymentMethod.CREDIT)
+        self.client.force_login(who)
+        self.assertContains(self.client.get("/account/payment/"), "Subscribe with PayPal")
+
+    def test_offered_to_standing_order_and_cash_payers_too(self):
+        for method in (Member.PaymentMethod.STANDING_ORDER, Member.PaymentMethod.CASH):
+            who = payer(method)
+            self.client.force_login(who)
+            self.assertContains(self.client.get("/account/payment/"), "Subscribe with PayPal")
+            self.assertIn("/dev/paypal/", self.client.post("/account/payment/paypal/")["Location"])
 
     def test_a_paypal_payer_can_start_a_new_subscription(self):
         who = self.paypal_payer()
@@ -137,11 +176,56 @@ class MonthlyTests(PayPalTestCase):
     def test_a_charge_waits_for_paypal_without_an_email(self):
         who = self.paypal_payer()
         charge = Charge.objects.create(member=who, charge_date=self.today, status="due")
-        self.assertEqual(billing.bill_member(who, self.today), "waiting for paypal")
+        self.assertEqual(billing.bill_member(who, self.today), "waiting for their payment")
         self.assertEqual(mail.outbox, [])
-        self.pays(who, amount="20.00")  # an old subscription for less: the charge takes what PayPal took
+        # An old subscription for less: it goes into credit, which can't pay the £25, so they're told (once).
+        self.pays(who, amount="20.00")
         charge.refresh_from_db()
-        self.assertEqual((charge.status, charge.amount_pence), ("paid", 2000))
+        self.assertEqual((charge.status, credit_pence(who)), ("due", 2000))
+        self.assertIn("couldn't be paid", mail.outbox[-1].subject)
+        self.pays(who, amount="20.00")
+        charge.refresh_from_db()
+        self.assertEqual((charge.status, credit_pence(who), len(mail.outbox)), ("paid", 1500, 1))
+
+    def test_any_top_up_pays_whats_waiting_but_not_a_direct_debit_payers(self):
+        from apps.payments import checkout
+
+        who = payer(Member.PaymentMethod.CASH)
+        charge = Charge.objects.create(member=who, charge_date=self.today, status="due")
+        self.ipn(
+            txn_type="web_accept",
+            txn_id=self.txn(),
+            payment_status="Completed",
+            mc_gross="25.00",
+            payer_email=who.email,
+            custom=paypal.member_reference(who),
+        )
+        charge.refresh_from_db()
+        self.assertEqual(charge.status, "paid")
+        card = payer(Member.PaymentMethod.STANDING_ORDER)
+        charge = Charge.objects.create(member=card, charge_date=self.today, status="due")
+        checkout._record(card, checkout.Purpose.TOP_UP, Payment.Source.STRIPE, 2500)
+        charge.refresh_from_db()
+        self.assertEqual(charge.status, "paid")
+        dd = payer()
+        charge = Charge.objects.create(member=dd, charge_date=self.today, status="due")
+        checkout._record(dd, checkout.Purpose.TOP_UP, Payment.Source.STRIPE, 2500)
+        charge.refresh_from_db()
+        self.assertEqual((charge.status, credit_pence(dd)), ("due", 2500))  # GoCardless collects it
+
+    def test_a_reversal_undoes_what_the_payment_paid(self):
+        who = self.paypal_payer()
+        charge = Charge.objects.create(member=who, charge_date=self.today, status="due")
+        self.pays(who, txn_id="T-PAID")
+        charge.refresh_from_db()
+        self.assertEqual(charge.status, "paid")
+        self.ipn(txn_id="T-REV", parent_txn_id="T-PAID", payment_status="Reversed", mc_gross="-25.00")
+        charge.refresh_from_db()
+        self.assertEqual((charge.status, credit_pence(who)), ("failed", 0))
+        # PayPal cancels the reversal: the money is back, and pays the charge again.
+        self.ipn(txn_id="T-BACK", parent_txn_id="T-PAID", payment_status="Canceled_Reversal", mc_gross="25.00")
+        charge.refresh_from_db()
+        self.assertEqual((charge.status, credit_pence(who)), ("paid", 0))
 
     def test_matched_by_subscription_then_paypal_email(self):
         who = self.paypal_payer(paypal_email="pp@example.com")
@@ -299,6 +383,25 @@ class LeavingTests(PayPalTestCase):
         who.refresh_from_db()
         self.assertEqual(who.status, "leaving")
         self.assertNotIn("cancel your PayPal subscription", mail.outbox[-1].body)
+
+    def test_cancelled_at_paypal_cancels_a_direct_debit_kept_from_before(self):
+        fake = gocardless.reset_fake()
+        who = self.paypal_payer(mandate_id="MD-KEPT")
+        self.ipn(txn_type="subscr_cancel", subscr_id="I-SUB1", payer_email=who.email)
+        who.refresh_from_db()
+        self.assertEqual((who.status, who.mandate_id), ("leaving", ""))
+        self.assertEqual(fake.cancelled_mandates, ["MD-KEPT"])
+
+    def test_cancelled_at_paypal_still_leaves_if_gocardless_cant_be_reached(self):
+        gocardless.reset_fake()
+        who = self.paypal_payer(mandate_id="MD-KEPT")
+        with mock.patch.object(
+            gocardless.FakeGoCardless, "cancel_mandate", side_effect=gocardless.GoCardlessError("down")
+        ):
+            self.ipn(txn_type="subscr_cancel", subscr_id="I-SUB1", payer_email=who.email)
+        who.refresh_from_db()
+        self.assertEqual(who.status, "leaving")
+        self.assertEqual(PayPalNotification.objects.get().error, "")
 
     def test_leaving_in_bbms_asks_them_to_cancel_at_paypal(self):
         who = self.paypal_payer()

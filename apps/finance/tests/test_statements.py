@@ -167,17 +167,22 @@ class ImportTests(TestCase):
 
         response = self.client.post(f"/finance/statements/{statement.pk}/", self.fields(statement), follow=True)
         self.assertContains(response, "Recorded 2 payments")
-        # Kim's standing order paid the waiting charge, on the day it reached the bank.
+        # Kim's standing order went into her credit, which paid the waiting charge, as paid on the day it reached the
+        # bank (decided 2026-12-22). Her monthly amount stays what she set; the rest stays in credit.
         self.charge.refresh_from_db()
         self.kim.refresh_from_db()
-        self.assertEqual((self.charge.status, self.charge.paid_on, self.charge.amount_pence), ("paid", DAY, 2000))
-        self.assertEqual(self.kim.monthly_subscription_pence, 2000)  # standing order amount follows what they pay
+        self.assertEqual((self.charge.status, self.charge.paid_on, self.charge.amount_pence), ("paid", DAY, 1500))
+        self.assertEqual(self.kim.monthly_subscription_pence, 1500)
         self.assertEqual(self.kim.subscription_expires.month, (DAY.month % 12) + 1)
-        sub = Payment.objects.get(member=self.kim)
+        money_in = Payment.objects.get(member=self.kim, source="standing-order")
         self.assertEqual(
-            (sub.reason, sub.source, sub.charge, timezone.localtime(sub.created_at).date()),
-            ("subscription", "standing-order", self.charge, DAY),
+            (money_in.reason, money_in.amount_pence, timezone.localtime(money_in.created_at).date()),
+            ("balance", 2000, DAY),
         )
+        sub = Payment.objects.get(member=self.kim, charge=self.charge)
+        self.assertEqual((sub.reason, sub.source, sub.funded_by), ("subscription", "balance", money_in))
+        self.assertEqual(credit_pence(self.kim), 500)
+        self.assertIn("paid their subscription due", BankLine.objects.get(row=1).note)
         top_up = Payment.objects.get(member=self.sam)
         self.assertEqual((top_up.reason, top_up.reference, credit_pence(self.sam)), ("balance", "ab12", 1000))
         outcomes = dict(BankLine.objects.values_list("row", "outcome"))
@@ -185,7 +190,7 @@ class ImportTests(TestCase):
         self.assertTrue(BankMatch.objects.filter(text="K LEE SUB", member=self.kim, whole=True).exists())
         # Recorded is recorded.
         self.client.post(f"/finance/statements/{statement.pk}/", self.fields(statement))
-        self.assertEqual(Payment.objects.count(), 2)
+        self.assertEqual(Payment.objects.count(), 3)
 
     def test_the_same_lines_again_are_left_out(self):
         first = self.upload(self.statement_file())
@@ -194,7 +199,7 @@ class ImportTests(TestCase):
         page = self.client.get(f"/finance/statements/{again.pk}/")
         self.assertContains(page, "Already recorded from an earlier statement", count=5)
         self.client.post(f"/finance/statements/{again.pk}/", self.fields(again))
-        self.assertEqual(Payment.objects.count(), 2)
+        self.assertEqual(Payment.objects.count(), 3)
         # Two equal payments on one day are two lines, though.
         twice = self.upload(legacy_layout(("CR", "S RAY TOPUP", "5"), ("CR", "S RAY TOPUP", "5")))
         self.client.post(f"/finance/statements/{twice.pk}/", self.fields(twice))
@@ -207,13 +212,34 @@ class ImportTests(TestCase):
         )
         self.client.post(f"/finance/statements/{statement.pk}/", data)
         self.charge.refresh_from_db()
-        self.assertEqual(self.charge.status, "due")  # recorded as a top-up instead
-        self.assertEqual(credit_pence(self.kim), 2000)
+        self.assertEqual(self.charge.status, "paid")  # a top-up pays what's waiting too, as she doesn't pay by DD
+        self.assertEqual(credit_pence(self.kim), 500)
         line = BankLine.objects.get(row=3)
         self.assertEqual((line.outcome, line.member), ("recorded", self.sam))
-        self.assertIn("No subscription was waiting", line.note)  # Sam has no charge: so to credit
+        self.assertIn("Nothing was waiting to be paid", line.note)  # Sam has no charge: so to credit
         self.assertEqual(credit_pence(self.sam), 1700)
         self.assertEqual(BankMatch.objects.get(text="MYSTERY PERSON").member, self.sam)
+
+    def test_a_direct_debit_payers_top_up_leaves_their_charges_to_gocardless(self):
+        Member.objects.filter(pk=self.kim.pk).update(
+            payment_method=Member.PaymentMethod.DIRECT_DEBIT, mandate_id="MD-TEST1"
+        )
+        statement = self.upload(self.statement_file())
+        self.client.post(
+            f"/finance/statements/{statement.pk}/",
+            self.fields(statement, {1: ("balance", f"Kim Lee (#{self.kim.pk})")}),
+        )
+        self.charge.refresh_from_db()
+        self.assertEqual((self.charge.status, credit_pence(self.kim)), ("due", 2000))
+        # "Subscription" is finance saying it's for what she owes: that pays it even for a Direct Debit payer.
+        self.charge.status = Charge.Status.FAILED
+        self.charge.save()
+        second = self.upload(legacy_layout(("CR", "K LEE FAILED DD", "15.00")))
+        self.client.post(
+            f"/finance/statements/{second.pk}/", self.fields(second, {1: ("subscription", f"Kim Lee (#{self.kim.pk})")})
+        )
+        self.charge.refresh_from_db()
+        self.assertEqual((self.charge.status, self.charge.paid_on, credit_pence(self.kim)), ("paid", DAY, 2000))
 
     def test_nothing_is_recorded_if_a_line_is_wrong(self):
         statement = self.upload(self.statement_file())

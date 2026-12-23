@@ -138,9 +138,10 @@ class SiteSettings(models.Model):
     )
     grace_standing_order_days = models.PositiveIntegerField(
         "grace period for standing order payers (days)",
-        default=183,
+        default=45,
         validators=[MaxValueValidator(366)],
-        help_text="Six months in the legacy system: standing orders are only matched when a statement is imported.",
+        help_text="Standing orders only reach BBMS when the treasurer imports a bank statement, so this allows for a "
+        "monthly import plus two weeks. (Legacy allowed six months: 183 days.)",
     )
     grace_other_days = models.PositiveIntegerField(
         "grace period for everyone else (days)",
@@ -287,6 +288,12 @@ class SiteSettings(models.Model):
     general_induction_course_since = models.DateField(
         null=True, blank=True, editable=False, help_text="When the course was set (set automatically)."
     )
+    # Shown to a member who chooses to pay by standing order (03 §3.7). Empty: they're asked to contact a trustee.
+    bank_account_name = models.CharField(
+        "standing orders: account name", max_length=100, blank=True, help_text="The space's bank account's name."
+    )
+    bank_sort_code = models.CharField("standing orders: sort code", max_length=8, blank=True, help_text="e.g. 12-34-56")
+    bank_account_number = models.CharField("standing orders: account number", max_length=8, blank=True)
     induction_course_entries = models.PositiveSmallIntegerField(
         "entries allowed before the general induction course is required",
         default=10,
@@ -325,6 +332,7 @@ class SiteSettings(models.Model):
                 "dd_retry_after_days",
             ),
         ),
+        ("Standing orders", ("bank_account_name", "bank_sort_code", "bank_account_number")),
         ("Prices", ("key_deposit_pence", "box_fee_pence")),
         ("Credit top-ups", ("top_up_minimum_pence", "top_up_maximum_pence")),
         ("Machines", ("minimum_session_minutes", "machine_credit_limit_pence")),

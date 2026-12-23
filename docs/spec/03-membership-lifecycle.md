@@ -30,7 +30,7 @@ On submit: user created with `status = setting-up`, `active = false`; an empty p
 1. **Set up payment** — either
    - **Direct Debit** (GoCardless redirect flow → mandate). On return: store `mandate_id`, `payment_method = gocardless-variable`, `payment_day = today's day`, then *activate* (§3.4); or
    - **PayPal subscription** (`payment_method = paypal`): for members without a UK bank account; the page says Direct Debit is preferred (PayPal costs the space more). BBMS shows PayPal's subscribe button for their monthly amount; PayPal's first IPN sets the payment day and *activates* them (04 §4.4); or
-   - **Pay from credit** (`payment_method = balance`) — only offered if the member has no payment method and is `setting-up`/`leaving`/`left`. Sets `payment_day = today`, then *activate*.
+   - **Pay from credit** (`payment_method = balance`) — only offered if the member has no payment method and is `setting-up`/`leaving`/`left`. Sets `payment_day = today`, then *activate*. A **joining** member (`setting-up`) needs the first month's subscription in their credit already: it's taken at once, so they're never active before the money is there (decided 2026-12-23; before, they were active at once and the charge was taken that night). The page says how much is missing and links to topping up by card or PayPal (instant); a bank transfer or cash arrives when finance records it.
 2. **Proof of identity** (`/account/id-documents/`): upload photo ID and proof of address (below).
 3. **General induction** (`/account/{id}/induction`): read the member agreement (markdown policy), tick "rules agreed" and "induction completed". Then a `comms` role holder confirms it from `/member_inductions` (sets `inducted_by`).
 4. On their first visit, get a free fob (to tap in and use machines). Optional: book equipment inductions, pay for a box, rent a locker.
@@ -177,14 +177,17 @@ A member is only suspended when `subscription_expires` is earlier than *today mi
 | Method | Grace |
 |---|---|
 | `gocardless-variable` | 10 days |
-| `standing-order` | **6 months** |
+| `standing-order` | **45 days** (legacy: 6 months) |
 | `paypal` | 7 days |
 | anything else (`balance`, `cash`, …) | 7 days |
 
 (Legacy also had 14 days for old-style `gocardless`, which is dropped.)
 
-These are **settings** in the new system (02 §2.8), starting with the legacy values, which are **kept** (decided
-2026-11-07, provisionally; easy to change later).
+These are **settings** in the new system (02 §2.8), starting with the legacy values (decided 2026-11-07), except the
+standing order one: **45 days** (decided 2026-12-23), as members can now switch to a standing order themselves (§3.7)
+and six months would let someone stop paying for half a year. 45 days allows for a monthly statement import plus two
+weeks. The default applies to a new database (cutover); a site that already has settings keeps its value (the shadow
+keeps 183, to match legacy).
 
 ## 3.6 Nightly jobs (scheduler)
 
@@ -248,8 +251,8 @@ while building (change them in the code if the trustees decide otherwise):
   subscription and rent go in **one GoCardless payment**, with one ledger row per charge sharing its payment id.
 - **The amount is taken when a charge is billed**, not when it's created a week ahead, so a new monthly amount
   applies to the next charge not yet billed.
-- **Activation** (§3.4) as specified: a credit payer's first charge is due straight away but taken from credit at
-  the next nightly run; a Direct Debit payer's is billed at once.
+- **Activation** (§3.4) as specified: a joining credit payer's first charge is taken from their credit at once (they
+  can't choose credit without enough, §3.1); a Direct Debit payer's is billed at once.
 - **Credit payers** without enough credit are emailed once per charge, and it's tried again each night. With a
   mandate, Direct Debit is their backup (a credit payer with a mandate *is* the "secondary method").
 - **Failed Direct Debits:** in "BBMS retries" mode, only `insufficient_funds` and `refer_to_payer` are retried
@@ -293,7 +296,8 @@ Still to build: shadow-site comparisons (08), and heartbeat alerts for the other
 ## 3.7 Changing a subscription
 
 - **Amount** (member): only if method is `gocardless-variable`, `balance` or `paypal` (a PayPal payer gets a new subscribe button and cancels the old subscription at PayPal; 04 §4.4). Minimum is a setting (02 §2.8: **£25**, decided 2026-11-07; legacy £20; admins may go down to £5). Applies from the next charge. Raising the minimum doesn't change what existing members pay: a member below it keeps their amount until they change it, and must then choose at least the new minimum.
-- **Method** (member): `gocardless-variable` ⇄ `balance`. Switching to balance keeps Direct Debit as the **backup** method. A PayPal payer can switch to Direct Debit (setting up a mandate) or credit, and is told to cancel the PayPal subscription; until they do, PayPal payments pay a waiting charge or go to their credit.
+- **Method** (member): **any method to any method** (decided 2026-12-22): Direct Debit, credit, PayPal, standing order and cash. Switching to Direct Debit needs a mandate (set one up, or use one kept from before); to PayPal, a subscription started at PayPal (it takes effect with PayPal's sign-up notification). A mandate is **kept** when a member switches away from Direct Debit: a credit payer's **backup**, otherwise unused until they switch back; if a PayPal subscription is cancelled at PayPal and they start leaving, a kept mandate is cancelled too. BBMS can't cancel a PayPal subscription or a standing order, so a member switching away from one is asked to. The page shows the space's bank details (Settings) and a reference for a standing order. Joining members still choose Direct Debit, PayPal or credit.
+- **One rule for paying** (decided 2026-12-22): Direct Debit payers' charges (subscription and locker rent) are collected by GoCardless. **Everyone else's money goes into their credit**, whichever way it comes (PayPal subscription payments, standing orders from the bank statement, cash or card top-ups), and their charges are paid from credit: as the money arrives, oldest first and the subscription before rent on the same day, stopping at the first one it can't cover; and on their payment day by the nightly billing. A charge paid as money arrives counts as paid on the day the money arrived (a standing order: the bank date). If the money doesn't cover what's waiting, the member is emailed once. A refund or reversal of money that paid charges this way undoes them (latest first, as far as the member's credit is now below £0; 04 §4.4).
 - **Method/day** (admin): any method and payment day 1–28.
 - **Migrate old DD**: not rebuilt. Any member still on an old-style `gocardless` subscription is moved to a variable mandate before cutover (08).
 

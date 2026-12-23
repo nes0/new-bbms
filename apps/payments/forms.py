@@ -86,9 +86,16 @@ class RecordPaymentForm(forms.Form):
         member, what, how = data["member"], data["what"], data.get("paid_how")
         extra = {"created_by": created_by, "note": data.get("note", "")}
         if what == "topup":
-            return services.record_payment(
+            from django.utils import timezone
+
+            from apps.billing.billing import settle_from_credit
+
+            payment = services.record_payment(
                 member, Payment.Reason.BALANCE, Payment.Source.CASH, to_pence(data["amount"]), **extra
             )
+            # It pays what's waiting, unless they pay by Direct Debit (decided 2026-12-22, 03 §3.7).
+            settle_from_credit(member, timezone.localdate(), funded_by=payment)
+            return payment
         if what == "withdrawal":
             return services.pay_from_credit(member, Payment.Reason.WITHDRAWAL, to_pence(data["amount"]), **extra)
         if what == "subscription":

@@ -147,8 +147,14 @@ def _address_initial(address):
     return {name: getattr(address, name) for name in ("line_1", "line_2", "line_3", "line_4", "postcode")}
 
 
-# Members choose their own amount only when it's billed by BBMS (03 §3.7); others ask a trustee.
-SELF_SERVICE_METHODS = ("", Member.PaymentMethod.DIRECT_DEBIT, Member.PaymentMethod.CREDIT)
+# Every member chooses their own amount (03 §3.7): it's what their charges are, however they pay (decided
+# 2026-12-22). PayPal and standing order payers then change what they send too.
+SEND_IT_THEMSELVES = {
+    Member.PaymentMethod.PAYPAL: "Now start a PayPal subscription for the new amount on your payment page, then cancel "
+    "the old one in your PayPal account.",
+    Member.PaymentMethod.STANDING_ORDER: "Now change your standing order with your bank to the new amount (plus any "
+    "locker rent).",
+}
 
 
 @login_required
@@ -156,9 +162,6 @@ SELF_SERVICE_METHODS = ("", Member.PaymentMethod.DIRECT_DEBIT, Member.PaymentMet
 def change_subscription(request):
     member = request.user
     current = (member.monthly_subscription_pence or 0) // 100 or None
-    if member.payment_method not in SELF_SERVICE_METHODS:
-        messages.info(request, f"You pay by {member.get_payment_method_display().lower()}: ask a trustee to change it.")
-        return redirect("members:account")
     if request.method == "POST":
         form = SubscriptionForm(request.POST)
         if form.is_valid():
@@ -166,6 +169,8 @@ def change_subscription(request):
             member.save(update_fields=["monthly_subscription_pence"])
             # Charges take the amount when they're billed, so this applies from the next one not yet billed.
             messages.success(request, f"Your monthly subscription is now £{form.cleaned_data['monthly_subscription']}.")
+            if member.payment_method in SEND_IT_THEMSELVES:
+                messages.warning(request, SEND_IT_THEMSELVES[member.payment_method])
             return redirect("members:account")
     else:
         form = SubscriptionForm(initial={"monthly_subscription": current})

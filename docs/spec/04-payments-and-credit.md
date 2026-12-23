@@ -163,7 +163,7 @@ paid by PayPal directly; a member tops up credit and pays from it. (Reverses the
 - `subscr_cancel`: if the member still pays by PayPal, they start leaving.
 - Leaving in BBMS doesn't cancel the PayPal subscription; the member is told to cancel it at PayPal.
 - Grace period 7 days (03 §3.5). Fees come from PayPal (`mc_fee`), so they're real.
-- There are no one-off PayPal top-ups: credit only comes from a subscription payment with no open charge.
+- One-off PayPal top-ups ("Top up by PayPal") go into credit like any other top-up, and pay what's waiting (03 §3.7).
 
 ### What the new system does
 **A new PayPal account** (decided 2026-11-08): the space switches to a brand-new PayPal account at cutover. A
@@ -194,10 +194,10 @@ stores the `subscr_id` on the member, so later payments don't depend on the emai
 | PayPal says | Effect |
 |---|---|
 | `subscr_signup` | Store `subscr_id`. The member gets payment method `paypal` and, if they have none, payment day today (the 1st after the 28th). A `setting-up` or `leaving` member is *activated* (03 §3.4); the first charge is due today. A member who has left isn't set up: they rejoin first (03 §3.8), which makes them `setting-up`. |
-| `subscr_payment`, `Completed` | Recorded as source `paypal` with PayPal's fee. It pays the member's oldest `due` or `failed` subscription charge (amount: what PayPal took); if none is waiting, it goes to **credit** (PayPal sometimes pays a day or two before the charge date). If no `subscr_signup` was seen, the first payment sets the member up as above. |
+| `subscr_payment`, `Completed` | Recorded as source `paypal` with PayPal's fee, into the member's **credit**, which then pays what they owe, oldest first (03 §3.7, decided 2026-12-22; before, it paid the oldest subscription charge directly). If no `subscr_signup` was seen, the first payment sets the member up as above. |
 | `subscr_payment`, `Pending` | Logged; PayPal sends `Completed` later (same `txn_id`). |
 | `subscr_failed` | Logged; the member is emailed that PayPal couldn't take the payment and will try again. PayPal retries by itself; BBMS doesn't. |
-| `subscr_cancel`, `subscr_eot` | If the member still pays by PayPal, they start **leaving** (03 §3.8): access until their paid-until date. Otherwise logged only. |
+| `subscr_cancel`, `subscr_eot` | If the member still pays by PayPal, they start **leaving** (03 §3.8): access until their paid-until date, and a Direct Debit mandate kept from before they switched is cancelled (if GoCardless can't be reached, that is only logged). Otherwise logged only. |
 
 **Billing a PayPal payer** (03 §3.6): charges are created as for everyone. At the nightly run, a due charge is taken
 from credit if there's enough (that's where an early PayPal payment went); otherwise it waits for PayPal, with no
@@ -241,7 +241,8 @@ Choices made while building:
 - **Who sees PayPal:** "Subscribe with PayPal" is on `/account/payment/` for members setting up (or leaving), below
   Direct Debit and marked as costing the space more. A PayPal payer sees "Start a new PayPal subscription for
   £X a month" there instead (for a changed amount) and can switch to credit, or to Direct Debit by setting one up;
-  either way they're told to cancel the PayPal subscription. Members paying another way aren't offered PayPal.
+  either way they're told to cancel the PayPal subscription. Every other member is offered it too, as "Pay by PayPal
+  instead?" (any method to any method, decided 2026-12-22, 03 §3.7).
   "Top up by PayPal" is next to the other top-up buttons on the credit and Pay pages.
 - **The PayPal email** is on the member's "Edit your details" page (optional; refused if another account uses that
   address). The import fills it from legacy's `secondary_email` and keeps payment method `paypal`.
@@ -294,10 +295,12 @@ before saving, require a unique match, and remember confirmed matches.
   `/finance/matches/`); then the **family name as a whole word**, narrowed by first name or initial when several
   members share it. Members who have left aren't matched by name. Recording a line remembers its description for
   that member.
-- **Recording.** A subscription pays the member's oldest open subscription charge (pending, due or failed), dated
-  the day the money reached the bank, so membership runs to a month after it; with no open charge it goes to their
-  credit (and the line says so). Standing-order members' monthly amount becomes what they paid, as in legacy. A
-  `-BALANCE-<ref>` top-up keeps the reference.
+- **Recording** (decided 2026-12-22, 03 §3.7): the money goes into the member's credit, which then pays what they
+  owe (subscription and locker rent, oldest first), each charge as paid on the day the money reached the bank, so
+  membership runs to a month after it. "Subscription" means finance says it's for what they owe, so it does this even
+  for a Direct Debit payer; "credit top-up" only for members who don't pay by Direct Debit. The line says what it
+  paid. A standing order no longer changes the member's monthly amount (legacy did): they set it on their account
+  page, and an amount above it stays in credit. A `-BALANCE-<ref>` top-up keeps the reference.
 - **Every credit is kept** (04 §4.9) with what it was matched to, at `/finance/bank/`. An unmatched line can be
   matched later. A line already recorded from an earlier statement (same date, amount and description; two equal
   payments on a day count as two) is spotted and left out, so overlapping statements are safe.

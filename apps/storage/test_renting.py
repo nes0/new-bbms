@@ -89,13 +89,54 @@ class FirstRentTests(RentingTestCase):
         (sent,) = self.gc.payments.values()
         self.assertEqual(sent["mandate"], "MD-BACKUP")
 
-    def test_only_direct_debit_or_credit_payers_can_rent(self):
-        for method in (Member.PaymentMethod.PAYPAL, Member.PaymentMethod.STANDING_ORDER, ""):
-            with self.subTest(method=method), self.assertRaisesMessage(rules.LockerError, "Direct Debit or"):
-                self.rent_it(payer(method))
+    def test_any_payer_rents_and_pays_the_first_rent_from_credit_at_once(self):
+        # Decided 2026-12-22: rent is paid however they pay their subscription, and the first rent before the locker.
+        for number, method in enumerate(
+            (Member.PaymentMethod.PAYPAL, Member.PaymentMethod.STANDING_ORDER, Member.PaymentMethod.CASH, ""), 2
+        ):
+            with self.subTest(method=method):
+                who = payer(method, mandate_id="MD-UNUSED" if method else "")
+                locker = Locker.objects.create(location=self.location, number=number, size=self.size)
+                with self.assertRaisesMessage(rules.LockerError, "Top up your credit first"):
+                    self.rent_it(who, locker)  # no credit: no locker (and no Direct Debit, even with a mandate)
+                self.assertFalse(LockerRental.objects.filter(member=who).exists())
+                top_up(who, 1000)
+                rental, _ = self.rent_it(who, locker)
+                first = Charge.objects.get(rental=rental)
+                self.assertEqual((first.status, first.payments.get().source), ("paid", "balance"))
+        self.assertEqual(self.gc.payments, {})
         with self.assertRaisesMessage(rules.LockerError, "isn't set up"):
             self.rent_it(payer(DD, mandate_id=""))
-        self.assertFalse(LockerRental.objects.exists())
+
+    def test_a_payment_pays_the_subscription_before_the_rent(self):
+        who = payer(Member.PaymentMethod.STANDING_ORDER, day=TODAY.day)
+        top_up(who, 1000)
+        rental, _ = self.rent_it(who)
+        sub = Charge.objects.create(member=who, charge_date=TODAY, status="due", amount_pence=2500)
+        rent = Charge.objects.create(
+            member=who, kind=Charge.Kind.LOCKER_RENT, rental=rental, charge_date=TODAY, status="due", amount_pence=800
+        )
+        from apps.payments.credit import credit_pence
+
+        money = top_up(who, 3300 - credit_pence(who))  # exactly both (what's left after the first rent varies by date)
+        billing.settle_from_credit(who, TODAY, funded_by=money)
+        sub.refresh_from_db()
+        rent.refresh_from_db()
+        self.assertEqual((sub.status, rent.status), ("paid", "paid"))
+        later_sub = Charge.objects.create(member=who, charge_date=TODAY + timedelta(days=1), status="due")
+        later_rent = Charge.objects.create(
+            member=who,
+            kind=Charge.Kind.LOCKER_RENT,
+            rental=rental,
+            charge_date=TODAY + timedelta(days=1),
+            status="due",
+            amount_pence=800,
+        )
+        self.assertEqual(credit_pence(who), 0)
+        billing.settle_from_credit(who, TODAY, funded_by=top_up(who, 3000))  # the subscription, not the rent too
+        later_sub.refresh_from_db()
+        later_rent.refresh_from_db()
+        self.assertEqual((later_sub.status, later_rent.status), ("paid", "due"))
 
     def test_the_limit_status_and_availability_still_apply(self):
         who = payer(DD)
@@ -183,11 +224,18 @@ class PageTests(RentingTestCase):
         self.assertFalse(rental.is_open)
 
     def test_members_who_cant_pay_rent_are_told_how(self):
-        self.client.force_login(payer(Member.PaymentMethod.PAYPAL))
+        self.client.force_login(payer(DD, mandate_id=""))
         page = self.client.get("/lockers/")
         self.assertContains(page, "Set up your payment")
         self.assertNotContains(page, f"/lockers/{self.locker.pk}/rent/")
         self.assertEqual(self.client.post(f"/lockers/{self.locker.pk}/rent/").status_code, 200)
+        self.assertFalse(LockerRental.objects.exists())
+        # A PayPal payer can rent; with too little credit they're told to top up first.
+        self.client.force_login(payer(Member.PaymentMethod.PAYPAL))
+        self.assertContains(self.client.get("/lockers/"), f"/lockers/{self.locker.pk}/rent/")
+        self.assertContains(
+            self.client.post(f"/lockers/{self.locker.pk}/rent/", follow=True), "Top up your credit first"
+        )
         self.assertFalse(LockerRental.objects.exists())
 
     def test_a_credit_payer_without_enough_is_asked_to_top_up(self):

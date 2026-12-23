@@ -5,6 +5,7 @@ import logging
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -24,8 +25,16 @@ from .webhooks import finish_setup
 logger = logging.getLogger(__name__)
 
 SETUP_SESSION_KEY = "billing_request_id"
-# Members paying these ways can switch between them themselves (03 §3.7).
-SWITCHABLE = (Member.PaymentMethod.DIRECT_DEBIT, Member.PaymentMethod.CREDIT, Member.PaymentMethod.PAYPAL)
+# Members switch between any of these themselves, any to any (decided 2026-12-22, 03 §3.7). Switching to Direct
+# Debit needs a mandate, and to PayPal a subscription started at PayPal (`paypal_start`).
+SWITCHABLE = (
+    Member.PaymentMethod.DIRECT_DEBIT,
+    Member.PaymentMethod.CREDIT,
+    Member.PaymentMethod.PAYPAL,
+    Member.PaymentMethod.STANDING_ORDER,
+    Member.PaymentMethod.CASH,
+)
+CHOSEN_HERE = (Member.PaymentMethod.DIRECT_DEBIT, Member.PaymentMethod.CREDIT, *SWITCHABLE[3:])
 # Paying from credit as the monthly method is offered to members without one (03 §3.1).
 CREDIT_SETUP_STATUSES = (Member.Status.SETTING_UP, Member.Status.LEAVING)
 
@@ -39,13 +48,13 @@ def can_set_up_direct_debit(member):
 
 
 def can_set_up_paypal(member):
-    """A PayPal subscription for someone joining (or leaving and staying after all), or a new one for a PayPal payer
-    whose monthly amount has changed (04 §4.4). Not offered to members paying another way."""
+    """A PayPal subscription for someone joining (or leaving and staying after all), for anyone switching to PayPal
+    (decided 2026-12-22), or a new one for a PayPal payer whose monthly amount has changed (03 §3.7, 04 §4.4)."""
     from apps.payments import paypal
 
     if not paypal.available() or member.banned or member.status == Member.Status.LEFT:
         return False
-    return member.payment_method == Member.PaymentMethod.PAYPAL or member.status in CREDIT_SETUP_STATUSES
+    return member.payment_method in SWITCHABLE or member.status in CREDIT_SETUP_STATUSES
 
 
 def _discord_first(request):
@@ -74,6 +83,7 @@ def payment(request):
         "can_set_up_paypal": can_set_up_paypal(member),
         "discord_first": blocks_setup(member),
         "can_switch": member.payment_method in SWITCHABLE and member.status != Member.Status.LEFT,
+        "bank": _bank_details(member),
     }
     return render(request, "billing/payment.html", context)
 
@@ -149,17 +159,35 @@ def paypal_start(request):
 @require_POST
 @email_confirmed_required
 def credit_start(request):
-    """Pay the subscription from member credit (03 §3.1)."""
+    """Pay the subscription from member credit (03 §3.1). A joining member needs the first month's subscription in
+    their credit already: it's taken at once and they're active, never before the money is there (decided 2026-12-23).
+    """
     if (response := _discord_first(request)) is not None:
         return response
     member = request.user
     if not can_set_up_credit(member):
         messages.error(request, "Paying from credit isn't available for your account. Please ask a trustee.")
         return redirect("billing:payment")
-    member.payment_method = Member.PaymentMethod.CREDIT
-    member.payment_day = membership.payment_day_for(timezone.localdate())
-    member.save(update_fields=["payment_method", "payment_day"])
-    membership.activate(member)
+    joining = member.status == Member.Status.SETTING_UP
+    if joining and not member.monthly_subscription_pence:
+        messages.error(request, "Choose your monthly amount first.")
+        return redirect("members:change-subscription")
+    today = timezone.localdate()
+    with transaction.atomic():
+        member = Member.objects.select_for_update().get(pk=member.pk)
+        if joining and credit_pence(member) < member.monthly_subscription_pence:
+            short = member.monthly_subscription_pence - credit_pence(member)
+            messages.error(
+                request,
+                f"Your first month (£{member.monthly_subscription_pence / 100:.2f}) is taken from your credit at once, "
+                f"so top up at least £{short / 100:.2f} first.",
+            )
+            return redirect("billing:payment")
+        member.payment_method = Member.PaymentMethod.CREDIT
+        member.payment_day = membership.payment_day_for(today)
+        member.save(update_fields=["payment_method", "payment_day"])
+        membership.activate(member, today)
+        billing.settle_from_credit(member, today, tell=False)  # the first month, now
     messages.success(
         request,
         "You'll pay from your credit. Your subscription is taken from it on the "
@@ -172,27 +200,67 @@ def credit_start(request):
 @require_POST
 @email_confirmed_required
 def change_method(request):
-    """Direct Debit ⇄ credit (03 §3.7). Switching to credit keeps the Direct Debit as a backup. A PayPal payer can
-    switch to either, and is asked to cancel their PayPal subscription (BBMS can't)."""
+    """Any method to any method (decided 2026-12-22, 03 §3.7); to PayPal by subscribing (`paypal_start`). A Direct Debit
+    mandate is kept when they switch away from it: a credit payer's backup, otherwise unused until they switch back.
+    BBMS can't cancel a PayPal subscription or a standing order, so the member is asked to."""
     member = request.user
     wanted = request.POST.get("method")
-    if member.payment_method not in SWITCHABLE:
+    was = member.payment_method
+    if was not in SWITCHABLE or member.status == Member.Status.LEFT or member.banned:
         messages.error(request, "Please ask a trustee to change how you pay.")
+    elif wanted not in CHOSEN_HERE or wanted == was:
+        messages.error(request, "Please choose another way to pay.")
     elif wanted == Member.PaymentMethod.DIRECT_DEBIT and not member.mandate_id:
         messages.error(request, "Set up a Direct Debit first.")
-    elif wanted in (Member.PaymentMethod.DIRECT_DEBIT, Member.PaymentMethod.CREDIT):
-        was_paypal = member.payment_method == Member.PaymentMethod.PAYPAL
+    else:
         member.payment_method = wanted
         member.save(update_fields=["payment_method"])
-        label = Member.PaymentMethod(wanted).label
-        messages.success(request, f"You now pay by {label.lower()}.")
-        if was_paypal:
+        messages.success(request, f"You now pay by {Member.PaymentMethod(wanted).label.lower()}.")
+        if wanted == Member.PaymentMethod.STANDING_ORDER:
+            messages.info(request, _standing_order_instructions(member))
+        elif wanted == Member.PaymentMethod.CASH:
+            messages.info(
+                request,
+                "Pay in cash to a trustee: they add it to your credit, and your subscription (and any locker rent) "
+                "is paid from your credit on your payment day.",
+            )
+        if was == Member.PaymentMethod.PAYPAL:
             messages.warning(
                 request,
                 "Now cancel your PayPal subscription in your PayPal account. Until you do, PayPal keeps taking "
-                "payments (they go towards your subscription, or into your credit).",
+                "payments (they go into your credit).",
+            )
+        elif was == Member.PaymentMethod.STANDING_ORDER:
+            messages.warning(
+                request,
+                "Now cancel your standing order with your bank. Until you do, its payments go into your credit.",
             )
     return redirect("billing:payment")
+
+
+def _bank_details(member) -> dict:
+    from apps.site_settings.models import SiteSettings
+
+    config = SiteSettings.load()
+    return {
+        "name": config.bank_account_name,
+        "sort_code": config.bank_sort_code,
+        "account": config.bank_account_number,
+        "reference": f"{member.given_name[:1]} {member.family_name}".strip().upper(),
+        "amount": member.monthly_subscription_pence or 0,
+    }
+
+
+def _standing_order_instructions(member) -> str:
+    bank = _bank_details(member)
+    if not (bank["sort_code"] and bank["account"]):
+        return "Ask a trustee for the space's bank details, then set up the standing order with your bank."
+    return (
+        f"Set up a monthly standing order with your bank to {bank['name'] or 'the space'}, sort code "
+        f"{bank['sort_code']}, account {bank['account']}, reference {bank['reference']}, for £"
+        f"{bank['amount'] / 100:.2f} (plus any locker rent). It goes into your credit when the treasurer records "
+        "the bank statement, and your subscription is paid from your credit."
+    )
 
 
 @login_required

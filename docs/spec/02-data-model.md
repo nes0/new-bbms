@@ -197,7 +197,7 @@ row a new field whose default is the starting value.
 | Unchecked proofs of identity are deleted after | new; 30 days (03 §3.1), 1–90 days. **Built** |
 | Suspension before a member is marked left | new; 30 days (decided provisionally). **Built** |
 | Failed Direct Debit retries | new; "BBMS retries" (default) or "let GoCardless retry" (Success+); BBMS mode: retries (default 1) and days between (default 5). **Built** |
-| Grace period per payment method | DD 10 days, standing order 6 months (183 days), other 7 days (03 §3.5). **Built** (PayPal uses "other": 7 days, as legacy) |
+| Grace period per payment method | DD 10 days, standing order **45 days** (decided 2026-12-23: a monthly statement import plus two weeks, now that members can switch to standing order themselves; legacy 6 months, 183 days, which existing sites keep until a trustee changes it, e.g. the shadow, to match legacy), other 7 days (03 §3.5). **Built** (PayPal uses "other": 7 days, as legacy) |
 | Minimum billable equipment session | 15 minutes. **Built**. Readers show it, so changing it bumps every machine's `config_version` (09 §9.4) |
 | Allowed negative credit for equipment fees | £5. **Built**, as "credit below zero still allowed to start a machine session": a member can start a charged session while their credit is above −£5. A session that has started is always charged in full (decided 2026-11-07, 04 §4.1) |
 | How often v2 readers check in | new; 5 minutes (05 §5.4: also how quickly a revoked fob reaches readers), 1–60 minutes. **Built** |

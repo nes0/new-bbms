@@ -9,6 +9,7 @@ from django.utils import timezone
 from apps.billing import membership
 from apps.billing.models import Charge, MandateSetup
 from apps.members.models import Member
+from apps.payments.credit import credit_pence
 from apps.payments.models import Payment
 from apps.site_settings.models import SiteSettings
 
@@ -81,11 +82,26 @@ class PaymentPageTests(BillingTestCase):
             day=None,
             discord_exempt=True,
         )
-        self.assertContains(self.client.get("/account/payment/"), "Pay from my credit")
+        # Not before the first month's money is in their credit (decided 2026-12-23).
+        page = self.client.get("/account/payment/")
+        self.assertContains(page, "Top up your credit")
+        self.assertNotContains(page, "Pay from my credit")
+        top_up(new, 1000)
+        response = self.client.post("/account/payment/credit/", follow=True)
+        self.assertContains(response, "top up at least £15.00 first")
+        new.refresh_from_db()
+        self.assertEqual((new.status, new.payment_method), ("setting-up", ""))
+        self.assertFalse(Charge.objects.filter(member=new).exists())
+
+        top_up(new, 2000)
+        self.assertContains(self.client.get("/account/payment/"), "Pay from my credit (first month £25.00 now)")
         self.client.post("/account/payment/credit/")
         new.refresh_from_db()
         self.assertEqual((new.status, new.payment_method), ("active", "balance"))
-        self.assertEqual(Charge.objects.get(member=new).status, "due")  # taken from credit tonight
+        charge = Charge.objects.get(member=new)
+        self.assertEqual((charge.status, charge.paid_on), ("paid", timezone.localdate()))  # taken at once
+        self.assertEqual(new.subscription_expires, membership.add_month(timezone.localdate()))
+        self.assertEqual(credit_pence(new), 500)
 
     def test_credit_isnt_offered_to_someone_already_paying(self):
         member = self.login()
@@ -104,13 +120,41 @@ class PaymentPageTests(BillingTestCase):
         member.refresh_from_db()
         self.assertEqual(member.payment_method, "gocardless-variable")
 
-    def test_standing_order_payers_ask_a_trustee(self):
-        member = self.login(method=Member.PaymentMethod.STANDING_ORDER)
-        self.client.post("/account/payment/method/", {"method": "balance"})
-        response = self.client.get("/account/subscription/", follow=True)
-        self.assertContains(response, "ask a trustee")
+    def test_any_method_to_any_method(self):
+        # Decided 2026-12-22 (03 §3.7).
+        config = SiteSettings.load()
+        config.bank_account_name, config.bank_sort_code, config.bank_account_number = (
+            "The Space",
+            "12-34-56",
+            "12345678",
+        )
+        config.save()
+        member = self.login(method=Member.PaymentMethod.STANDING_ORDER, mandate_id="MD-OLD")
+        page = self.client.get("/account/payment/")
+        for button in ("Pay by Direct Debit", "Pay from credit", "Pay in cash", "Subscribe with PayPal"):
+            self.assertContains(page, button)
+        response = self.client.post("/account/payment/method/", {"method": "cash"}, follow=True)
+        self.assertContains(response, "cancel your standing order")
+        self.assertContains(response, "Pay in cash to a trustee")
         member.refresh_from_db()
-        self.assertEqual(member.payment_method, "standing-order")
+        self.assertEqual(member.payment_method, "cash")
+        response = self.client.post("/account/payment/method/", {"method": "standing-order"}, follow=True)
+        self.assertContains(response, "sort code 12-34-56, account 12345678")
+        self.client.post("/account/payment/method/", {"method": "gocardless-variable"})
+        member.refresh_from_db()
+        self.assertEqual((member.payment_method, member.mandate_id), ("gocardless-variable", "MD-OLD"))
+        # PayPal only by subscribing at PayPal; nobody chooses "no method".
+        for method in ("paypal", ""):
+            self.client.post("/account/payment/method/", {"method": method})
+            member.refresh_from_db()
+            self.assertEqual(member.payment_method, "gocardless-variable")
+
+    def test_every_payer_chooses_their_amount(self):
+        member = self.login(method=Member.PaymentMethod.STANDING_ORDER)
+        response = self.client.post("/account/subscription/", {"monthly_subscription": "30"}, follow=True)
+        self.assertContains(response, "change your standing order with your bank")
+        member.refresh_from_db()
+        self.assertEqual(member.monthly_subscription_pence, 3000)
 
     def test_paying_what_is_owed_from_credit(self):
         member = self.login(method=Member.PaymentMethod.CREDIT)
