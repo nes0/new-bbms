@@ -266,12 +266,13 @@ def undo_funded(payment, today: date) -> list[Charge]:
     is a correcting entry (the money goes back into credit) and the charge is unpaid again (03 §3.6)."""
     member = Member.objects.select_for_update().get(pk=payment.member_id)
     undone = []
-    funded = (
-        Payment.objects.select_for_update()
-        .filter(funded_by=payment, corrections__isnull=True, status=Payment.Status.PAID)
-        .select_related("charge")
-        .order_by("-pk")
+    # Locked by id: Postgres won't lock through the outer joins ("not corrected yet", the optional charge).
+    ids = list(
+        Payment.objects.filter(funded_by=payment, corrections__isnull=True, status=Payment.Status.PAID).values_list(
+            "pk", flat=True
+        )
     )
+    funded = Payment.objects.select_for_update().filter(pk__in=ids).order_by("-pk")
     for paid in funded:
         if credit_pence(member) >= 0:
             break
