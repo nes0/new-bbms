@@ -1,8 +1,8 @@
 # The staging site on DigitalOcean App Platform (spec 08 §8.3, layer 2; docs/deployment.md §9).
 #
-# Made-up data only (DEMO_SITE=True: seed_demo fills an empty database, the fakes stand in for PayPal, Discord and
-# the devices). Emails are only written to the log. Nothing here reaches a real member, payment or door. GoCardless and
-# Stripe are their sandbox / test modes (no real money). Moodle is a real but separate test Moodle on the clone droplet
+# Made-up data only (DEMO_SITE=True: seed_demo fills an empty database, the fakes stand in for Discord and the
+# devices). Emails are only written to the log. Nothing here reaches a real member, payment or door. GoCardless,
+# Stripe and PayPal are their sandbox / test modes (no real money). Moodle is a real but separate test Moodle on the clone droplet
 # (tools/moodle_test/README.md), never the space's live one; its address is the admin setting.
 #
 # Secrets are never in this file: each `<secret:…>` placeholder is filled in from a private env file by tools/do/apply_spec.py,
@@ -42,6 +42,9 @@ envs:
   # Stripe TEST mode (04 §4.3): card payments with test cards only. Webhook: /stripe/webhook, checkout.session.* only.
   - { key: STRIPE_SECRET_KEY, value: "<secret:STRIPE_SECRET_KEY>", type: SECRET }
   - { key: STRIPE_WEBHOOK_SECRET, value: "<secret:STRIPE_WEBHOOK_SECRET>", type: SECRET }
+  # PayPal's SANDBOX (04 §4.4): buttons pay the sandbox business account; each IPN is checked with the sandbox.
+  - { key: PAYPAL_SANDBOX, value: "True" }
+  - { key: PAYPAL_ACCOUNT_EMAIL, value: "<secret:PAYPAL_ACCOUNT_EMAIL>" }
 
 services:
   - name: web
