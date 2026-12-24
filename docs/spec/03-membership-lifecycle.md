@@ -216,7 +216,8 @@ The legacy 03:00 `update-balances` job is not needed: credit is calculated from 
 2. **suspended** members: if a paid charge now covers a later date → **re-activate** to that date; otherwise, once they've
    been suspended for **30 days** (a setting, at least 2 days; decided 2026-11-07, confirmed 2026-12-15) → **left**.
    Legacy marked them left the next morning.
-3. **leaving** members (not honorary) past expiry → **left**.
+3. **leaving** members (not honorary) past expiry → **left**: they keep access **through** their paid-until day and are
+   marked left the morning after (decided 2026-12-23). Legacy marked them left on the morning of that day.
 4. **active** members (not honorary) whose expiry is missing or before the grace cut-off: if a paid charge covers a later date → extend; otherwise → **suspended**.
 
 "Paid-until" = the member's most recent **paid** charge's `charge_date` + 1 month.
@@ -304,7 +305,7 @@ Still to build: shadow-site comparisons (08), and heartbeat alerts for the other
 ## 3.8 Leaving and rejoining
 
 - **Member cancels Direct Debit**: mandate cancelled at GoCardless; `mandate_id` and method cleared; status → `leaving`;
-  pending/due charges cancelled. Access continues until `subscription_expires`; then the 06:00 job marks them `left`.
+  pending/due charges cancelled. Access continues until `subscription_expires`, that day included; the next 06:00 job marks them `left`.
   For a Direct Debit payer, `subscription_expires` is first brought back to the end of the month they paid for,
   counted from the **charge date** (the payment day), not from the day the payment arrived (§3.3 moves it on from
   that, a few days later): the same rule as the legacy import's (08 §8.2), and what legacy does. It's only ever
