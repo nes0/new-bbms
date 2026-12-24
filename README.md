@@ -90,8 +90,9 @@
 | apps/moodle/models.py                                           |        9 |        1 |        0 |        0 |     89% |        18 |
 | apps/moodle/oidc.py                                             |       18 |        1 |        6 |        1 |     92% |        42 |
 | apps/notifications/admin.py                                     |       16 |        1 |        0 |        0 |     94% |        18 |
-| apps/notifications/models.py                                    |       19 |        1 |        0 |        0 |     95% |        33 |
-| apps/notifications/views.py                                     |       43 |        0 |        6 |        1 |     98% |   40-\>43 |
+| apps/notifications/models.py                                    |       31 |        2 |        0 |        0 |     94% |    33, 52 |
+| apps/notifications/push.py                                      |       90 |        2 |       14 |        2 |     96% |   87, 169 |
+| apps/notifications/views.py                                     |      101 |        2 |       12 |        1 |     97% |56-\>59, 123-124 |
 | apps/payments/admin.py                                          |      141 |       13 |       16 |        3 |     89% |44, 68, 77-78, 96-\>100, 113, 117, 130-131, 137-139, 164, 175 |
 | apps/payments/cards.py                                          |      165 |       50 |       42 |        7 |     64% |67-69, 91-105, 108-112, 117-142, 156-159, 183-187, 191-192, 225, 267-273, 277-278, 282-\>280, 301, 310 |
 | apps/payments/checkout.py                                       |      169 |       15 |       66 |        9 |     90% |54-\>52, 76, 112, 146, 160-161, 224, 232-233, 240, 286-290, 301 |
@@ -129,11 +130,11 @@
 | apps/vouching/models.py                                         |       39 |        3 |        0 |        0 |     92% |35, 57, 68 |
 | apps/vouching/vouching.py                                       |      115 |        1 |       34 |        1 |     99% |       101 |
 | bbms/asgi.py                                                    |        4 |        4 |        0 |        0 |      0% |     10-16 |
-| bbms/settings.py                                                |      122 |       18 |       10 |        4 |     82% |46, 161, 220, 340-356 |
+| bbms/settings.py                                                |      125 |       19 |       10 |        4 |     81% |46, 161, 227, 347-364 |
 | bbms/wsgi.py                                                    |        4 |        4 |        0 |        0 |      0% |     10-16 |
-| **TOTAL**                                                       | **17597** |  **883** | **3970** |  **443** | **93%** |           |
+| **TOTAL**                                                       | **17774** |  **889** | **3992** |  **445** | **93%** |           |
 
-160 files skipped due to complete coverage.
+163 files skipped due to complete coverage.
 
 
 ## Setup coverage badge
