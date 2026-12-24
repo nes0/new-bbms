@@ -131,9 +131,9 @@
 | bbms/asgi.py                                                    |        4 |        4 |        0 |        0 |      0% |     10-16 |
 | bbms/settings.py                                                |      122 |       18 |       10 |        4 |     82% |46, 161, 220, 340-356 |
 | bbms/wsgi.py                                                    |        4 |        4 |        0 |        0 |      0% |     10-16 |
-| **TOTAL**                                                       | **17507** |  **883** | **3966** |  **443** | **93%** |           |
+| **TOTAL**                                                       | **17597** |  **883** | **3970** |  **443** | **93%** |           |
 
-158 files skipped due to complete coverage.
+160 files skipped due to complete coverage.
 
 
 ## Setup coverage badge
