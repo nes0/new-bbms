@@ -3,6 +3,7 @@
 from django.contrib import admin
 from django.urls import include, path
 
+from apps.core import pwa
 from apps.core import views as core_views
 from apps.signin import views as signin_views
 
@@ -12,6 +13,9 @@ admin.site.site_title = "BBMS admin"
 urlpatterns = [
     path("", core_views.home, name="home"),
     path("healthz", core_views.healthz, name="healthz"),
+    path("manifest.webmanifest", pwa.manifest, name="manifest"),
+    path("sw.js", pwa.service_worker, name="service-worker"),
+    path("offline/", pwa.offline, name="offline"),
     path("resources/", core_views.resources, name="resources"),
     path("resources/policy/<slug:name>/", core_views.policy, name="policy"),
     path("feedback/", core_views.feedback, name="feedback"),

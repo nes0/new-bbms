@@ -23,6 +23,12 @@ MODES = {
 }
 
 
+def bar_colours(theme: str) -> tuple[str, str]:
+    """The background colours (dark, light) of a theme: for the browser's or installed app's title bar."""
+    _name, dark, light = THEMES.get(theme, THEMES[DEFAULT])
+    return dark[0], light[0]
+
+
 def _member(request):
     user = getattr(request, "user", None)
     return user if user is not None and user.is_authenticated else None

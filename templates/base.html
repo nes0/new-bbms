@@ -7,9 +7,14 @@
   <link rel="icon" href="/static/img/favicon.svg">
   <link rel="icon" href="{% static 'img/favicon.ico' %}" sizes="32x32">
   <link rel="apple-touch-icon" href="{% static 'img/apple-touch-icon.png' %}">
+  <link rel="manifest" href="{% url 'manifest' %}">
+  <meta name="apple-mobile-web-app-title" content="{{ SITE_NAME }}">
+  {% if THEME_MODE == "light" %}<meta name="theme-color" content="{{ THEME_BAR.1 }}">{% elif THEME_MODE == "dark" %}<meta name="theme-color" content="{{ THEME_BAR.0 }}">{% else %}<meta name="theme-color" content="{{ THEME_BAR.1 }}" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="{{ THEME_BAR.0 }}" media="(prefers-color-scheme: dark)">{% endif %}
   <link rel="stylesheet" href="{% static 'css/site.css' %}">
   <link rel="stylesheet" href="{% static 'css/member-pages.css' %}">
   <script src="{% static 'js/htmx.min.js' %}" defer></script>
+  <script src="{% static 'js/install_app.js' %}" defer></script>
 </head>
 <body class="{% block body_class %}{% endblock %}" data-theme="{{ THEME }}" data-mode="{{ THEME_MODE }}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
   {% if DEMO_SITE %}<p class="demo-banner" role="note"><strong>Demo site.</strong> Everyone here is made up, payments are pretend and no emails are sent. Try anything.</p>{% endif %}

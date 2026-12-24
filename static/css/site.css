@@ -723,3 +723,11 @@ body[data-theme] .equipment-button:not(.equipment-button--quiet) { color:var(--o
 body[data-theme] .fire-banner:not(.fire-banner-due) { background: light-dark(#ffe2cc, #4a2410);
   color: light-dark(#5a2200, #ffd0b0); border-bottom-color: light-dark(#e07a3a, #a04a1a); }
 .fire-check-form label { display: flex; gap: 0.6rem; align-items: flex-start; }
+
+/* "Install the app" on the home page (static/js/install_app.js). */
+.portal-main .install-app { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; margin: 0 0 1.25rem; }
+.install-app p { margin: 0; flex: 1 1 18rem; }
+.install-app__actions { display: flex; align-items: center; gap: 1rem; }
+.install-app__actions button:not(.link) { margin: 0; }
+.install-app__share { font-weight: 600; white-space: nowrap; }
+.install-app[hidden], .install-app [hidden] { display: none; }

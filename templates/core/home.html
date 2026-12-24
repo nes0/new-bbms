@@ -18,6 +18,14 @@
           <a class="home-presence__button" href="{% url 'access:activity' %}">View today's activity <span aria-hidden="true">→</span></a>
         </aside>
       </section>
+      <section class="notice install-app" id="install-app" aria-label="Install the app" hidden>
+        <p data-install="button" hidden><strong>Use {{ SITE_NAME }} like an app.</strong> Put it on your home screen: it opens full screen, without the browser bar.</p>
+        <p data-install="apple" hidden><strong>Use {{ SITE_NAME }} like an app.</strong> Tap <span class="install-app__share">Share</span> in your browser, then <strong>Add to Home Screen</strong>. You'll need to sign in once more in the app.</p>
+        <div class="install-app__actions">
+          <button type="button" data-install="button" data-install-button hidden>Install the app</button>
+          <button type="button" class="link" data-install-dismiss>Not now</button>
+        </div>
+      </section>
       <section class="quick-links-section" aria-labelledby="quick-links-title">
         <div class="quick-links-heading">
           <h2 id="quick-links-title">Quick links</h2>

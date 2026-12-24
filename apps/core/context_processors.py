@@ -18,6 +18,7 @@ def site(request):
     return {
         "THEME": themes.current(request),
         "THEME_MODE": themes.current_mode(request),
+        "THEME_BAR": themes.bar_colours(themes.current(request)),
         "THEMES": themes.THEMES,
         "THEME_MODES": themes.MODES,
         "SITE_NAME": config.space_name,
