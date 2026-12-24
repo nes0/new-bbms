@@ -15,3 +15,6 @@ markdown>=3.7           # renders the policies (member agreement, rules) from ma
 django-storages[s3]>=1.14 # member photos in a private DigitalOcean Spaces bucket (spec 01 §1.8)
 django-oauth-toolkit>=3.0  # "Log in with BBMS" for Moodle: an OpenID Connect provider (spec 06 §6.12)
 pillow>=11            # crops and resizes member photos (spec 06 §6.1)
+http-ece>=1.2          # encrypts phone and browser notifications (Web Push, RFC 8291): spec 06 §6.5
+py-vapid>=1.9          # identifies BBMS to the browsers' push services (VAPID, RFC 8292)
+requests>=2.32         # sends them (already used by stripe and gocardless-pro)

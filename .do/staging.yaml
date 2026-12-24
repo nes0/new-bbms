@@ -45,6 +45,7 @@ envs:
   # PayPal's SANDBOX (04 §4.4): buttons pay the sandbox business account; each IPN is checked with the sandbox.
   - { key: PAYPAL_SANDBOX, value: "True" }
   - { key: PAYPAL_ACCOUNT_EMAIL, value: "<secret:PAYPAL_ACCOUNT_EMAIL>" }
+  - { key: WEB_PUSH_PRIVATE_KEY, value: "<secret:WEB_PUSH_PRIVATE_KEY>", type: SECRET }
 
 services:
   - name: web

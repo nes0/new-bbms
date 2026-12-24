@@ -1,7 +1,8 @@
 """
 Telling members things inside BBMS (spec 06 §6.5).
 
-Everything that wants to tell a member something calls `notify`. A `key` stops the same thing being said twice
+Everything that wants to tell a member something calls `notify`. It also goes to the member's phone or browser if
+they've turned notifications on there (push.py). A `key` stops the same thing being said twice
 (legacy's `hash`); leave it out for something that can happen again. Notifications are plain text: the message is
 escaped when shown, and `url` can only be a page on this site.
 """
@@ -11,6 +12,7 @@ import logging
 from django.contrib.auth import get_user_model
 from django.db.models import Q
 
+from . import push
 from .models import Notification
 
 logger = logging.getLogger(__name__)
@@ -31,8 +33,12 @@ def notify(member, message: str, *, kind: str = "", key: str = "", url: str = ""
     fields = {"kind": kind[:100], "message": message, "url": url}
     if key:
         notification, created = Notification.objects.get_or_create(member=member, key=key[:150], defaults=fields)
-        return notification if created else None
-    return Notification.objects.create(member=member, **fields)
+        if not created:
+            return None
+    else:
+        notification = Notification.objects.create(member=member, **fields)
+    push.push_soon(notification)  # and to their phone, if they've turned that on
+    return notification
 
 
 def notify_many(members, message: str, **options) -> int:

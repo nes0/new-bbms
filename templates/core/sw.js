@@ -28,3 +28,31 @@ self.addEventListener("fetch", (event) => {
     }
   })());
 });
+
+// Notifications (apps/notifications/push.py): show each one; tapping it opens the page it's about.
+self.addEventListener("push", (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (error) { data = { body: event.data && event.data.text() }; }
+  event.waitUntil(self.registration.showNotification(data.title || "{{ site_name|escapejs }}", {
+    body: data.body || "",
+    icon: "{{ icon_url }}",
+    tag: data.tag,
+    data: { url: data.url || "/notifications/" },
+  }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data && event.notification.data.url || "/notifications/", self.location.origin);
+  if (url.origin !== self.location.origin) return;
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const client of windows) {
+      if (new URL(client.url).origin === url.origin && "focus" in client) {
+        await client.focus();
+        return client.navigate(url.href).catch(() => self.clients.openWindow(url.href));
+      }
+    }
+    return self.clients.openWindow(url.href);
+  })());
+});

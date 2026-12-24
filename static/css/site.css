@@ -731,3 +731,14 @@ body[data-theme] .fire-banner:not(.fire-banner-due) { background: light-dark(#ff
 .install-app__actions button:not(.link) { margin: 0; }
 .install-app__share { font-weight: 600; white-space: nowrap; }
 .install-app[hidden], .install-app [hidden] { display: none; }
+
+/* "On your phone" on the notifications page (static/js/push.js). */
+.portal-main .push-devices { margin: 0 0 1.25rem; }
+.push-devices h2 { margin: 0 0 0.35rem; font-size: 1.1rem; }
+.push-devices p { margin: 0 0 0.6rem; }
+.push-devices__message:empty { display: none; }
+.push-devices__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.25rem; }
+.push-devices__actions button:not(.link) { margin: 0; }
+.push-devices__list { margin-top: 0.75rem; }
+.push-devices__list ul { margin: 0.5rem 0; padding-left: 1.25rem; }
+.push-devices [hidden] { display: none; }

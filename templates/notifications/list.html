@@ -1,10 +1,41 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}Notifications · {{ SITE_NAME }}{% endblock %}
 
 {% block content %}
   <div class="member-page member-page--notifications">
   <header class="member-page__header"><div><p class="member-eyebrow">Your account · updates</p><h1>Notifications</h1><p class="member-page__intro">Membership and space updates, all in one place.</p></div>{% if unread_notifications %}<span class="member-count">{{ unread_notifications }} unread</span>{% endif %}</header>
+
+  {% if push_key %}
+    <section class="notice push-devices" id="push-devices" aria-labelledby="push-title"
+             data-key="{{ push_key }}" data-on="{% url 'notifications:push-on' %}" data-off="{% url 'notifications:push-off' %}"
+             data-test="{% url 'notifications:push-test' %}">
+      {{ push_endpoints|json_script:"push-endpoints" }}
+      <h2 id="push-title">On your phone</h2>
+      <p data-push="off" hidden>Get these notifications on this device as well, even when {{ SITE_NAME }} isn't open.</p>
+      <p data-push="on" hidden>Notifications are <strong>on</strong> for this device.</p>
+      <p data-push="blocked" hidden>Notifications are blocked for this site. Allow them in your browser's or phone's settings, then come back here.</p>
+      <p data-push="install" hidden>On an iPhone or iPad, add {{ SITE_NAME }} to your Home Screen first (tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>), open it from there, and turn notifications on here.</p>
+      <p data-push="unsupported" hidden>This browser can't show notifications.</p>
+      <p class="push-devices__message" role="status" data-push-message></p>
+      <div class="push-devices__actions">
+        <button type="button" class="button" data-push="off" data-push-action="on" hidden>Turn on notifications</button>
+        <button type="button" class="link" data-push="on" data-push-action="test" hidden>Send a test</button>
+        <button type="button" class="link" data-push="on" data-push-action="off" hidden>Turn off on this device</button>
+      </div>
+      {% if push_devices %}
+        <details class="push-devices__list">
+          <summary>Turned on for {{ push_devices|length }} device{{ push_devices|length|pluralize }}</summary>
+          <ul>{% for device in push_devices %}<li>{{ device.device|default:"A device" }}, since {{ device.created_at|date:"j F Y" }}</li>{% endfor %}</ul>
+          <form method="post" action="{% url 'notifications:push-off-everywhere' %}">{% csrf_token %}
+            <button type="submit" class="link">Turn off on every device</button> <span class="hint">(for a lost phone)</span>
+          </form>
+        </details>
+      {% endif %}
+    </section>
+    <script src="{% static 'js/push.js' %}" defer></script>
+  {% endif %}
 
   <div class="actions member-page__actions">
     {% if only_unread %}<a href="{% url 'notifications:list' %}">Show all</a>

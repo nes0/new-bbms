@@ -65,10 +65,12 @@ def manifest(request):
 def service_worker(request):
     """Served from the root, not /static/, so it can look after every page of the site. Its version is a hash of
     what it serves, so a change to it or to the offline page replaces the old copy on members' phones."""
-    offline = render_to_string("core/offline.html", {"SITE_NAME": SiteSettings.load().space_name})
-    script = render_to_string("core/sw.js", {"offline_url": OFFLINE_URL, "version": ""})
+    name = SiteSettings.load().space_name
+    offline = render_to_string("core/offline.html", {"SITE_NAME": name})
+    context = {"offline_url": OFFLINE_URL, "site_name": name, "icon_url": static("img/icon-192.png")}
+    script = render_to_string("core/sw.js", {**context, "version": ""})
     version = hashlib.sha256((script + offline).encode()).hexdigest()[:12]
-    script = render_to_string("core/sw.js", {"offline_url": OFFLINE_URL, "version": version})
+    script = render_to_string("core/sw.js", {**context, "version": version})
     return HttpResponse(script, content_type="text/javascript")
 
 

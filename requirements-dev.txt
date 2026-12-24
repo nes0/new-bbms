@@ -30,7 +30,9 @@ coverage==7.17.3
 cryptography==50.0.2
     # via
     #   -r requirements.txt
+    #   http-ece
     #   jwcrypto
+    #   py-vapid
 django==5.2.19
     # via
     #   -r requirements.txt
@@ -47,6 +49,8 @@ gocardless-pro==3.21.0
 greenlet==3.5.6
     # via playwright
 gunicorn==26.2.0
+    # via -r requirements.txt
+http-ece==1.2.3
     # via -r requirements.txt
 idna==3.20
     # via
@@ -74,6 +78,8 @@ playwright==1.64.1
 psycopg==3.3.8
     # via -r requirements.txt
 psycopg-binary==3.3.8
+    # via -r requirements.txt
+py-vapid==1.9.6
     # via -r requirements.txt
 pycparser==3.12
     # via

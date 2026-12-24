@@ -219,6 +219,7 @@ and `check --deploy` lists what is missing.
 | `PAYPAL_ACCOUNT_EMAIL`, `PAYPAL_SANDBOX` (`False` on the live site), `PAYPAL_OLD_ACCOUNT_EMAILS` | §6.3 |
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`, `DISCORD_MEMBER_ROLE_ID`, `DISCORD_FORMER_MEMBER_ROLE_ID`, `DISCORD_WELCOME_CHANNEL_ID` | §6.4 |
 | `MOODLE_TOKEN` (web-service token), `OIDC_RSA_PRIVATE_KEY` (signs "Log in with BBMS"; a secret). Moodle's address is an admin setting, not a variable. | §6.7 |
+| `WEB_PUSH_PRIVATE_KEY` (a secret: make it with `manage.py push_keys`; changing it turns phone notifications off until each member turns them on again), `WEB_PUSH_CONTACT` (default `mailto:noreply@bbms.buildbrighton.com`). Without the key, notifications stay on the site only. | spec 06 §6.5 |
 
 ### 5.4 Email and other
 

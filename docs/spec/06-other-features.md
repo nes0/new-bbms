@@ -259,6 +259,12 @@ ballot; new proposals announced by email and on Discord.
 - Created by the system (trusted status granted, expense approved/declined, device offline, …), deduplicated by a hash.
 - `/notifications`: member's list; mark read/unread (own notifications only).
 
+- **On members' phones (added 2026-12-24):** a member can turn on notifications for a device on `/notifications/`; from
+  then on every notification in their list also arrives on that device (Web Push), and tapping it opens it (marking it
+  read). The site is installable (Add to Home Screen); on an iPhone or iPad push only works from the installed app.
+  Devices are per member: a member can turn one off, or every one (a lost phone), and signing out of a device turns
+  it off there. What's sent is only what the list shows. Built in `apps/notifications/push.py`; the shadow site never sends.
+
 ### Build status (2026-11-08)
 
 Built in `apps/notifications`. Anything that wants to tell a member something calls one function, `notify(member,

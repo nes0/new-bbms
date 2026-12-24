@@ -205,6 +205,13 @@ EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=not EMAIL_USE_SSL)
 EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=10)
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="BBMS <noreply@bbms.buildbrighton.com>")
 
+# Phone and browser notifications (Web Push, spec 06 §6.5). The private key is a secret: 32 bytes, base64url, made
+# with `manage.py push_keys`. Blank means notifications stay on the site only. Changing it turns push off on every
+# device until each member turns it on again.
+WEB_PUSH_PRIVATE_KEY = env("WEB_PUSH_PRIVATE_KEY", default="")
+# Who the push services can contact about this site's notifications (a mailto: or https: address).
+WEB_PUSH_CONTACT = env("WEB_PUSH_CONTACT", default="mailto:noreply@bbms.buildbrighton.com")
+
 # The space's name is an admin setting (apps/site_settings, 02 §2.8), not an environment variable.
 # The site's public address, for links that leave the site: emails, QR codes on device screens.
 SITE_URL = env("SITE_URL", default="http://localhost:8000").rstrip("/")
@@ -350,6 +357,7 @@ if SHADOW_SITE:
     DISCORD_CLIENT_ID = DISCORD_CLIENT_SECRET = DISCORD_BOT_TOKEN = DISCORD_GUILD_ID = ""
     DISCORD_WELCOME_CHANNEL_ID = DISCORD_ANNOUNCEMENT_CHANNEL_ID = ""
     MOODLE_TOKEN = ""
+    WEB_PUSH_PRIVATE_KEY = ""  # nothing reaches members' phones
     OIDC_RSA_PRIVATE_KEY = ""
     OAUTH2_PROVIDER.update(OIDC_ENABLED=False, OIDC_RSA_PRIVATE_KEY="")
     JOB_HEARTBEATS = dict.fromkeys(JOB_HEARTBEATS, "")
