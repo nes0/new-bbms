@@ -84,8 +84,8 @@
 | apps/members/models.py                                          |      264 |        6 |       10 |        1 |     97% |23, 296, 432, 456, 472, 486 |
 | apps/members/test\_induction.py                                 |      245 |        1 |       32 |        1 |     99% |       203 |
 | apps/moodle/checks.py                                           |       17 |        2 |        6 |        0 |     91% |     29-30 |
-| apps/moodle/client.py                                           |       98 |        2 |       14 |        1 |     97% |  137, 144 |
-| apps/moodle/completion.py                                       |       90 |       11 |       36 |        3 |     84% |75-76, 98-106, 116-\>111 |
+| apps/moodle/client.py                                           |      114 |        2 |       20 |        1 |     98% |  152, 165 |
+| apps/moodle/completion.py                                       |       97 |       11 |       38 |        3 |     85% |82-83, 105-113, 123-\>118 |
 | apps/moodle/management/commands/check\_moodle\_completions.py   |       14 |        1 |        4 |        1 |     89% |        14 |
 | apps/moodle/models.py                                           |        9 |        1 |        0 |        0 |     89% |        18 |
 | apps/moodle/oidc.py                                             |       18 |        1 |        6 |        1 |     92% |        42 |
@@ -132,7 +132,7 @@
 | bbms/asgi.py                                                    |        4 |        4 |        0 |        0 |      0% |     10-16 |
 | bbms/settings.py                                                |      125 |       19 |       10 |        4 |     81% |46, 161, 227, 347-364 |
 | bbms/wsgi.py                                                    |        4 |        4 |        0 |        0 |      0% |     10-16 |
-| **TOTAL**                                                       | **17774** |  **889** | **3992** |  **445** | **93%** |           |
+| **TOTAL**                                                       | **17797** |  **889** | **4000** |  **445** | **93%** |           |
 
 163 files skipped due to complete coverage.
 
