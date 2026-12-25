@@ -223,6 +223,10 @@ KEPT_ACTIVE = (
 FROM_CREDIT = "a PayPal payer's month taken from their credit: legacy waits for PayPal (03 §3.6)"
 SUSPENSION = "legacy ends a suspension the next night; here it lasts {days} days (03 §3.6)"
 LEAVING = "legacy lets a leaving member go on their paid-until day; the new system the day after (03 §3.8)"
+MOVED_BACK = (
+    "legacy moves paid-until back as soon as a Direct Debit fails; the new system once its own retries have failed "
+    "(03 §3.6)"
+)
 JOINED = "joined in legacy during the day: the shadow's copy is from the morning before"
 SET_UP_ON_LEGACY = "a Direct Debit set up on legacy's pages: the shadow never sees them"
 
@@ -248,6 +252,17 @@ def _retried_by_legacy():
         .filter(tries__gte=2)
     )
     return {member_key(legacy_id, pk) for legacy_id, pk in retried.values_list("member__legacy_id", "member_id")}
+
+
+def _failed_direct_debits():
+    """Members with an unpaid subscription charge whose Direct Debit has failed at least once."""
+    from apps.billing.models import Charge
+    from apps.payments.models import Payment
+
+    failing = Charge.objects.filter(kind=Charge.Kind.SUBSCRIPTION, payments__status=Payment.Status.FAILED).exclude(
+        status__in=(Charge.Status.PAID, Charge.Status.CANCELLED)
+    )
+    return {member_key(legacy_id, pk) for legacy_id, pk in failing.values_list("member__legacy_id", "member_id")}
 
 
 def _is_a_retry(payment):
@@ -351,6 +366,7 @@ def members(runs, before, after=None, since=None, until=None):
     out_of_sight = _paid_out_of_sight(since, until) if since and until else {}
     old_style = _old_style_payers(since) if since else set()
     retried = _retried_by_legacy()
+    failed = _failed_direct_debits()
     from_credit = {
         p["member"]
         for run in runs
@@ -380,6 +396,16 @@ def members(runs, before, after=None, since=None, until=None):
             return f"paid in legacy during the day ({out_of_sight[who]})"
         if shadow_new and not legacy_change and field == "subscription_expires" and who in from_credit & paypal:
             return FROM_CREDIT
+        if (
+            field == "subscription_expires"
+            and legacy_change
+            and not shadow_new
+            and who in failed
+            and legacy_change[0]
+            and legacy_change[1]
+            and str(legacy_change[1]) < str(legacy_change[0])
+        ):
+            return MOVED_BACK
         if field != "status":
             return ""
         if shadow_new == "suspended" and not legacy_change and who in retried:

@@ -306,6 +306,21 @@ class CompareTests(TestCase):
             labels, {7: compare.OLD_STYLE, 8: compare.KEPT_ACTIVE, 9: compare.FROM_CREDIT, 10: compare.LEAVING}
         )
 
+    def test_legacy_moving_paid_until_back_after_a_failed_direct_debit_is_labelled(self):
+        who = member(8, payment_method="gocardless-variable")
+        failing = Charge.objects.create(
+            member=who, kind=Charge.Kind.SUBSCRIPTION, charge_date=timezone.localdate() - timedelta(days=12),
+            amount_pence=2500, status=Charge.Status.PROCESSING,
+        )  # fmt: skip
+        self.dd(who, NOW - timedelta(days=12), failing, status=Payment.Status.FAILED)
+        row = {"status": "active", "subscription_expires": "2027-01-12", "payment_method": "gocardless-variable"}
+        later = {**row, "subscription_expires": "2027-02-12"}
+        before, after = {8: row, 9: row}, {8: {**row, "subscription_expires": "2026-12-12"}, 9: later}
+        member(9, payment_method="gocardless-variable")  # moved on, not back: not this label
+        section = compare.members([self.run_with()], before, after, self.since, self.until)
+        labels = {r["member"]: r["explained"] for r in section["rows"]}
+        self.assertEqual(labels, {8: compare.MOVED_BACK, 9: ""})
+
     def test_old_style_and_retried_payments_events_are_labelled(self):
         old, retried = member(7), member(8)
         lapsed = Charge.objects.create(

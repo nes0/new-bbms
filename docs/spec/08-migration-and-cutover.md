@@ -116,6 +116,9 @@ Choices made in the script (change them there if the trustees decide otherwise):
   unpaid for two months, another since September). The report counts the members moved back, and lists those whose
   paid-until is then further back than their grace period: the new system suspends them at its first membership
   check, where legacy would have kept them active. ❓ Trustees: check that list at cutover.
+  A **leaving** member's charges not yet asked for are left out (the new system cancelled them when they started
+  leaving), and one whose last month was paid by Direct Debit gets at most its charge date + 1 month + 7 days, as
+  leaving gives them (03 §3.8; added 2026-12-25).
 - **A charge legacy has tried more often than the new system would** (its first attempt and the `dd_retries`
   retries, 03 §3.6) is imported as **failed**, even with another of legacy's weekly attempts on its way (added
   2026-12-12): the new system would have given up and suspended the member after their grace period, then marked
@@ -233,7 +236,8 @@ Every difference is either fixed or explained. Cutover happens after a run of da
 cycles, about 8 weeks) with no unexplained differences.
 - **Known differences of rule** are labelled in the report, listed but not counted (added 2026-12-17): a member paying
   by an old-style GoCardless subscription; legacy's weekly retry of an unpaid month, and its keeping that member
-  active; a PayPal payer's month taken from credit; legacy ending a suspension the next night, and letting a leaving
+  active, and its moving paid-until back as soon as a Direct Debit fails (added 2026-12-25); a PayPal payer's month
+  taken from credit; legacy ending a suspension the next night, and letting a leaving
   member go on their paid-until day; a member who joined, or set up a Direct Debit, on legacy's pages during the day.
 
 **Built 2026-12-03** (`apps/shadow/compare.py`), made by the 08:00 refresh, when the shadow's own records of the past

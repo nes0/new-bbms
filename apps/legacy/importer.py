@@ -18,7 +18,7 @@ import hashlib
 import io
 import json
 from collections import Counter, defaultdict
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.contrib.auth.hashers import make_password
@@ -29,7 +29,7 @@ from django.utils.text import slugify
 
 from apps.access import tags
 from apps.access.models import AccessEvent, Device, KeyFob
-from apps.billing.membership import add_month
+from apps.billing.membership import DIRECT_DEBIT_ARRIVAL_DAYS, add_month
 from apps.billing.models import Charge
 from apps.equipment import photos as equipment_photos
 from apps.equipment import rules
@@ -1226,19 +1226,40 @@ class Importer:
             kind=Charge.Kind.SUBSCRIPTION, status=Charge.Status.PAID
         ).values_list("member_id", "charge_date"):
             last_paid[member_id] = max(last_paid[member_id], charge_date)
+        # Leaving members: the new system cancelled their charges not yet asked for when they started leaving (03 §3.8).
+        leaving = set(Member.objects.filter(status=Member.Status.LEAVING).values_list("pk", flat=True))
         first_unpaid = {}  # member: (charge date, on its way)
         for member_id, charge_date, status in Charge.objects.filter(
             kind=Charge.Kind.SUBSCRIPTION,
             status__in=(Charge.Status.DUE, Charge.Status.PROCESSING, Charge.Status.FAILED),
         ).values_list("member_id", "charge_date", "status"):
+            if status == Charge.Status.DUE and member_id in leaving:
+                continue
             if charge_date > last_paid[member_id] and charge_date < first_unpaid.get(member_id, (date.max,))[0]:
                 first_unpaid[member_id] = (charge_date, status == Charge.Status.PROCESSING)
+        until_for = {
+            member_id: add_month(unpaid) if on_its_way else unpaid
+            for member_id, (unpaid, on_its_way) in first_unpaid.items()
+        }
+        # A leaving member whose last month was paid by Direct Debit keeps access to a month after its charge date plus
+        # the days a Direct Debit can take to arrive, as `start_leaving` gives them (03 §3.8).
+        for member_id in leaving - set(until_for):
+            if last_paid[member_id] == date.min:
+                continue
+            by_direct_debit = Payment.objects.filter(
+                charge__member_id=member_id,
+                charge__kind=Charge.Kind.SUBSCRIPTION,
+                charge__charge_date=last_paid[member_id],
+                source=Member.PaymentMethod.DIRECT_DEBIT,
+                status=Payment.Status.PAID,
+            ).exists()
+            if by_direct_debit:
+                until_for[member_id] = add_month(last_paid[member_id]) + timedelta(days=DIRECT_DEBIT_ARRIVAL_DAYS)
 
         config, today = SiteSettings.load(), timezone.localdate(self.now)
         moved, overdue = [], []
-        for member in Member.objects.filter(pk__in=first_unpaid).exclude(status=Member.Status.LEFT):
-            unpaid, on_its_way = first_unpaid[member.pk]
-            until = add_month(unpaid) if on_its_way else unpaid
+        for member in Member.objects.filter(pk__in=until_for).exclude(status=Member.Status.LEFT):
+            until = until_for[member.pk]
             if member.subscription_expires is None or until >= member.subscription_expires:
                 continue
             member.subscription_expires = until

@@ -306,11 +306,14 @@ Still to build: shadow-site comparisons (08), and heartbeat alerts for the other
 
 - **Member cancels Direct Debit**: mandate cancelled at GoCardless; `mandate_id` and method cleared; status → `leaving`;
   pending/due charges cancelled. Access continues until `subscription_expires`, that day included; the next 06:00 job marks them `left`.
-  For a Direct Debit payer, `subscription_expires` is first brought back to the end of the month they paid for,
-  counted from the **charge date** (the payment day), not from the day the payment arrived (§3.3 moves it on from
-  that, a few days later): the same rule as the legacy import's (08 §8.2), and what legacy does. It's only ever
-  moved earlier; a Direct Debit still on its way keeps its month. Not for other payers, whose standing orders or cash
-  aren't always recorded against charges (decided 2026-12-21, from the shadow report).
+  For a Direct Debit payer, `subscription_expires` is brought back to at most the end of the month they paid for,
+  counted from the **charge date** (the payment day), **plus 7 days** for a Direct Debit to arrive
+  (`DIRECT_DEBIT_ARRIVAL_DAYS`; GoCardless confirms 3-4 working days later, about a week over weekends and bank
+  holidays). It's only ever moved earlier, so a payment that arrived within the week keeps a month from the day it
+  arrived (§3.3), as legacy does; one that arrived weeks late (a retry) gives at most the week. A Direct Debit still on
+  its way keeps its month. The legacy import gives leaving members the same date (08 §8.2). Not for other payers,
+  whose standing orders or cash aren't always recorded against charges (decided 2026-12-21; the 7 days 2026-12-25,
+  after the shadow showed legacy giving a member a month from the day their payment arrived).
 - **Mandate cancelled at GoCardless** (bank, or member via their bank) → webhook → same as above.
 - **"Leave" button**: a `setting-up` account is **deleted outright**; anyone else → `leaving`. A PayPal payer is told to cancel the subscription at PayPal (BBMS can't).
 - **PayPal subscription cancelled or ended** (IPN `subscr_cancel` / `subscr_eot`) while the member still pays by PayPal → `leaving` (04 §4.4).

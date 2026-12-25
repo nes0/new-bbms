@@ -20,6 +20,11 @@ from .models import Charge
 
 logger = logging.getLogger(__name__)
 
+# How long a Direct Debit can take to arrive after its payment day (GoCardless confirms it 3-4 working days later;
+# weekends and bank holidays stretch that to about a week). A leaving Direct Debit payer keeps access this much past
+# the month they paid for (03 §3.8).
+DIRECT_DEBIT_ARRIVAL_DAYS = 7
+
 
 def add_month(day: date) -> date:
     """The same day next month, or the month's last day if it's shorter (31 Jan → 28/29 Feb)."""
@@ -208,12 +213,15 @@ def start_leaving(member, *, cancel_mandate=True, paypal_cancelled=False):
     _cancel_open_charges(member)
     extra = {}
     if paid_by_direct_debit:
-        # Access continues to the end of the month paid for, counted from the payment day, not from the day the
-        # Direct Debit arrived (which is days later, and is what moves paid-until on, 03 §3.3). Only ever earlier.
-        # Not for other payers: a standing order or cash isn't always recorded against charges (decided 2026-12-21).
+        # Access continues to the end of the month paid for, counted from the payment day, plus the days a Direct
+        # Debit can take to arrive; never later than a month after it did arrive (what paid-until already is, 03 §3.3),
+        # so a payment that arrived weeks late doesn't buy weeks more. Only ever earlier. Not for other payers: a
+        # standing order or cash isn't always recorded against charges (decided 2026-12-21, allowance 2026-12-25).
         covered = covered_until(member)
-        if covered and member.subscription_expires and covered < member.subscription_expires:
-            extra["subscription_expires"] = covered
+        if covered:
+            until = covered + timedelta(days=DIRECT_DEBIT_ARRIVAL_DAYS)
+            if member.subscription_expires and until < member.subscription_expires:
+                extra["subscription_expires"] = until
     _set_status(member, Member.Status.LEAVING, payment_method="", mandate_id="", **extra)
     emails.send(member, "leaving", cancel_paypal=cancel_paypal)
     return member

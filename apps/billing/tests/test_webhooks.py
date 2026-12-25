@@ -188,21 +188,31 @@ class MandateEventTests(WebhookTestCase):
         self.assertEqual(who.charges.get(charge_date=TODAY + timedelta(days=30)).status, "cancelled")
         self.assertEqual(self.gc.cancelled_mandates, [])  # GoCardless did it already
 
-    def test_leaving_ends_at_the_month_paid_for_from_the_payment_day(self):
-        """Legacy dates paid-until from the day the Direct Debit arrived; leaving brings it back to the charge date +
-        1 month, as legacy does (shadow report, 2026-12-21). Never later than it was."""
+    def test_leaving_after_a_late_payment_ends_a_week_after_the_month_paid_for(self):
+        """Paid-until is dated from the day the Direct Debit arrived (03 §3.3). On leaving, it's at most the charge date
+        + 1 month + the days a Direct Debit can take to arrive (03 §3.8). Never later than it was."""
         who, charge, payment_id = self.billed()
-        self.send(event("payments", "confirmed", {"payment": payment_id}, created_at="2026-12-18T10:00:00.000Z"))
+        self.assertEqual(charge.charge_date, date(2026, 12, 10))
+        self.send(event("payments", "confirmed", {"payment": payment_id}, created_at="2026-12-20T10:00:00.000Z"))
         who.refresh_from_db()
-        self.assertEqual(who.subscription_expires, date(2027, 1, 18))  # payment date + 1 month (03 §3.3)
+        self.assertEqual(who.subscription_expires, date(2027, 1, 20))  # payment date + 1 month (03 §3.3)
         self.send(event("mandates", "cancelled", {"mandate": who.mandate_id}))
         who.refresh_from_db()
-        self.assertEqual((who.status, who.subscription_expires), ("leaving", membership.add_month(charge.charge_date)))
+        self.assertEqual((who.status, who.subscription_expires), ("leaving", date(2027, 1, 17)))  # 10 Jan + 7 days
 
         earlier = payer(subscription_expires=TODAY + timedelta(days=3))  # imported, nothing paid in BBMS: kept
         membership.start_leaving(earlier)
         earlier.refresh_from_db()
         self.assertEqual(earlier.subscription_expires, TODAY + timedelta(days=3))
+
+    def test_leaving_after_a_payment_that_arrived_in_days_keeps_its_date(self):
+        """Within the allowance, leaving changes nothing: the member keeps a month from the day it arrived, as in
+        legacy (shadow report of 2026-12-25: payment day 21 Nov, arrived 27 Nov, access to 27 Dec)."""
+        who, _charge, payment_id = self.billed()
+        self.send(event("payments", "confirmed", {"payment": payment_id}, created_at="2026-12-16T10:00:00.000Z"))
+        self.send(event("mandates", "cancelled", {"mandate": who.mandate_id}))
+        who.refresh_from_db()
+        self.assertEqual((who.status, who.subscription_expires), ("leaving", date(2027, 1, 16)))
 
     def test_other_payers_keep_their_paid_until_date_when_leaving(self):
         who = payer(Member.PaymentMethod.STANDING_ORDER, subscription_expires=TODAY + timedelta(days=40))

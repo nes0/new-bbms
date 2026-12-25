@@ -754,6 +754,12 @@ class PaidUntilTests(TestCase):
             user(12, "retried@example.com", payment_method=dd, subscription_expires=datetime(2025, 5, 10)),
             user(9, "paid@example.com", payment_method=dd, subscription_expires=datetime(2025, 4, 10)),
             user(10, "past@example.com", status="left", subscription_expires=datetime(2025, 5, 10)),
+            # leaving: March's Direct Debit arrived in 4 days; legacy left April's charge "due"
+            user(13, "leaving@example.com", status="leaving", subscription_expires=datetime(2025, 4, 14)),
+            # leaving: March's Direct Debit arrived three weeks late
+            user(14, "late@example.com", status="leaving", subscription_expires=datetime(2025, 5, 1)),
+            # leaving: paid by standing order, not against charges
+            user(15, "bank@example.com", status="leaving", subscription_expires=datetime(2025, 5, 1)),
         ]
         tables["subscription_charge"] += [
             charge(20, 7, 3, "paid"),
@@ -768,10 +774,18 @@ class PaidUntilTests(TestCase):
             charge(29, 11, 4, "failed"),
             charge(30, 12, 1, "paid"),
             charge(31, 12, 2, "processing"),
+            charge(32, 13, 3, "paid"),
+            charge(33, 13, 4, "due"),
+            charge(34, 14, 3, "paid"),
+            charge(35, 15, 3, "paid"),
         ]
         tables["payments"] += [
             payment(130 + n, 12, "subscription", dd, 20.0, ref="31", status=status)
             for n, status in enumerate(("failed", "failed", "pending"))
+        ] + [
+            payment(140, 13, "subscription", dd, 20.0, ref="32"),
+            payment(141, 14, "subscription", dd, 20.0, ref="34"),
+            payment(142, 15, "subscription", "standing-order", 20.0, ref="35"),
         ]
         now = datetime(2025, 4, 12, 9, tzinfo=timezone.get_current_timezone())
         cls.output = "\n".join(Importer(ListSource(tables), now=now).run().lines())
@@ -787,6 +801,12 @@ class PaidUntilTests(TestCase):
         self.assertEqual(self.expires(9), "2025-04-10")  # paid up: unchanged
         self.assertEqual(self.expires(10), "2025-05-10")  # left: left alone
         self.assertIn("member(s) paid until their first unpaid charge", self.output)
+
+    def test_a_leaving_direct_debit_payer_keeps_a_week_past_the_month_paid_for(self):
+        """As `start_leaving` has it (03 §3.8): the charge date + 1 month + 7 days, never later than legacy's date."""
+        self.assertEqual(self.expires(13), "2025-04-14")  # within the week: legacy's date; April's "due" not owed
+        self.assertEqual(self.expires(14), "2025-04-17")  # 10 April + 7 days, not three weeks more
+        self.assertEqual(self.expires(15), "2025-05-01")  # not a Direct Debit payer: unchanged
 
     def test_members_unpaid_beyond_their_grace_period_are_listed(self):
         self.assertIn(
