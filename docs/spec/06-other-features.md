@@ -556,6 +556,8 @@ Built in `apps/moodle` (and `apps/equipment` for the sign-off). Choices made whi
   once every 30 seconds per course); a trainer opens the sign-off list (Inductions → "Waiting for training", up to 25
   members at a time); and every 15 minutes (`manage.py check_moodle_completions`) for members who have paid and are
   waiting. A check that finds Moodle unreachable stops there, so an outage costs one timeout, not one per member.
+  Moodle refusing one member's question doesn't stop the others: a member who has logged in to Moodle but not joined
+  the course ("usernotenroled") is told to open the course and press "Enrol me" (fixed 2026-12-24).
 - **Sign-off needs the course** (05 §5.8): the admin refuses to mark someone trained until their course is recorded,
   where the machine has one. The sign-off list shows each member's course status. A member signed off before the course
   was required keeps access (the equipment's "course required for existing" flag changes that).

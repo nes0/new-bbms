@@ -69,6 +69,12 @@ class MoodleApiTests(TestCase):
         self.assertIn("invalidtoken", str(caught.exception))
         self.assertNotIn("made-up-token", str(caught.exception))
 
+    def test_a_member_who_hasnt_joined_the_course_is_not_enrolled_rather_than_an_error(self):
+        payload = {"exception": "moodle_exception", "errorcode": "usernotenroled", "message": "User is not enrolled"}
+        with mock.patch("urllib.request.urlopen", return_value=reply(payload)):
+            status = self.api.course_status(42, 7)
+        self.assertEqual((status.completed, status.enrolled), (False, False))
+
     def test_an_unreachable_moodle_is_unavailable(self):
         for failure in (urllib.error.URLError("no route"), TimeoutError(), OSError("reset")):
             with mock.patch("urllib.request.urlopen", side_effect=failure):

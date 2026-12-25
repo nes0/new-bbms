@@ -74,7 +74,15 @@ def check_now(request, course_id):
             messages.info,
             'Moodle doesn\'t know you yet. Log in there with "Log in with BBMS", then take the course.',
         ),
+        completion.NOT_ENROLLED: (
+            messages.info,
+            'You haven\'t joined the course in Moodle yet. Open the course there, press "Enrol me", then take it.',
+        ),
         completion.UNAVAILABLE: (messages.error, "We couldn't reach Moodle just now. Please try again later."),
+        completion.REFUSED: (
+            messages.error,
+            "Moodle couldn't tell us about that course. Try again later, or tell a trainer if it keeps happening.",
+        ),
     }[outcome]
     text[0](request, text[1])
     return _back(request)

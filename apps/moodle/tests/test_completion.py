@@ -58,6 +58,18 @@ class CheckTests(TestCase):
         self.assertEqual(completion.check(self.kim, COURSE), completion.UNAVAILABLE)
         self.assertFalse(TrainingCompletion.objects.exists())
 
+    def test_logged_in_to_moodle_but_not_joined_the_course(self):
+        self.fake.add_user(self.kim, 55)
+        self.fake.not_enrolled.add((55, COURSE))
+        self.assertEqual(completion.check(self.kim, COURSE), completion.NOT_ENROLLED)
+        self.assertFalse(TrainingCompletion.objects.exists())
+
+    def test_moodle_refusing_is_not_the_same_as_being_down(self):
+        self.fake.add_user(self.kim, 55)
+        self.fake.refuse = "nocompletiontracking"
+        self.assertEqual(completion.check(self.kim, COURSE), completion.REFUSED)
+        self.assertFalse(TrainingCompletion.objects.exists())
+
     def test_a_cleared_completion_stays_cleared_until_they_finish_again(self):
         self.fake.add_user(self.kim, 55)
         old = timezone.now() - timedelta(days=30)
@@ -131,6 +143,25 @@ class CheckWaitingTests(TestCase):
         summary = completion.check_waiting()
         self.assertEqual((summary.checked, summary.unavailable), (0, True))
         self.assertEqual(len([c for c in self.fake.calls if c[0] == "find_user_id"]), 1)
+
+    def test_a_member_who_hasnt_joined_the_course_doesnt_stop_the_others(self):
+        first, second = member(), member()
+        for who in (first, second):
+            waiting(who, self.machine)
+            self.fake.add_user(who, 100 + who.pk)
+        self.fake.not_enrolled.add((100 + first.pk, COURSE))
+        self.fake.complete(second, COURSE)
+        summary = completion.check_waiting()
+        self.assertEqual((summary.checked, summary.completed, summary.unavailable), (2, 1, False))
+
+    def test_moodle_refusing_doesnt_stop_the_others(self):
+        for _ in range(2):
+            who = member()
+            waiting(who, self.machine)
+            self.fake.add_user(who, 100 + who.pk)
+        self.fake.refuse = "nocompletiontracking"
+        summary = completion.check_waiting()
+        self.assertEqual((summary.checked, summary.unavailable), (2, False))
 
     def test_a_limit(self):
         for _ in range(4):

@@ -94,6 +94,16 @@ class CheckNowTests(TestCase):
     def test_moodle_doesnt_know_them(self):
         self.says(self.press(), "Log in with BBMS")
 
+    def test_not_joined_the_course_in_moodle(self):
+        moodle_id = self.fake.add_user(self.kim)
+        self.fake.not_enrolled.add((moodle_id, COURSE))
+        self.says(self.press(), 'press "Enrol me"')
+
+    def test_moodle_refuses(self):
+        self.fake.add_user(self.kim)
+        self.fake.refuse = "nocompletiontracking"
+        self.says(self.press(), "tell a trainer if it keeps happening")
+
     def test_moodle_down(self):
         self.fake.down = True
         self.says(self.press(), "couldn't reach Moodle")

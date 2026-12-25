@@ -30,7 +30,9 @@ COMPLETED = "completed"  # newly recorded
 ALREADY = "already"  # BBMS already has it
 NOT_YET = "not-yet"
 NO_ACCOUNT = "no-account"  # Moodle doesn't know them yet (they haven't logged in there)
-UNAVAILABLE = "unavailable"  # Moodle couldn't be asked
+NOT_ENROLLED = "not-enrolled"  # they've logged in to Moodle but haven't joined the course
+UNAVAILABLE = "unavailable"  # Moodle couldn't be reached
+REFUSED = "refused"  # Moodle answered with an error about this course (e.g. it has no completion tracking)
 
 
 def has_completed(member, course_id) -> bool:
@@ -55,9 +57,14 @@ def check(member, course_id, now=None) -> str:
                 return NO_ACCOUNT
             account = MoodleAccount.objects.create(member=member, moodle_user_id=user_id, found_at=now)
         status = api.course_status(account.moodle_user_id, course_id)
-    except moodle.MoodleError as error:
+    except moodle.MoodleUnavailable as error:
         logger.warning("Checking course %s for member %s failed: %s", course_id, member.pk, error)
         return UNAVAILABLE
+    except moodle.MoodleError as error:
+        logger.warning("Checking course %s for member %s failed: %s", course_id, member.pk, error)
+        return REFUSED
+    if not status.enrolled:
+        return NOT_ENROLLED
     if not status.completed:
         return NOT_YET
     finished = status.completed_at or now
@@ -119,7 +126,8 @@ def waiting_for_sign_off():
 
 def check_waiting(now=None, limit=None) -> Summary:
     """Check everyone waiting for sign-off. Stops at the first time Moodle can't be reached, so an outage costs one
-    timeout rather than one per member."""
+    timeout rather than one per member. Moodle refusing one member's question (not joined the course, a course set up
+    wrongly) doesn't stop the others being checked."""
     summary = Summary()
     for member, course_id in waiting_for_sign_off():
         if limit is not None and summary.checked >= limit:

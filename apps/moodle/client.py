@@ -34,6 +34,10 @@ TIMEOUT_SECONDS = 15
 class MoodleError(Exception):
     """Moodle answered, but with an error (a bad token, the course has no completion tracking, and so on)."""
 
+    def __init__(self, message, errorcode=""):
+        super().__init__(message)
+        self.errorcode = errorcode
+
 
 class MoodleUnavailable(MoodleError):
     """Moodle couldn't be reached, or isn't set up. The caller tries again later."""
@@ -43,6 +47,7 @@ class MoodleUnavailable(MoodleError):
 class CourseStatus:
     completed: bool
     completed_at: datetime | None = None  # when Moodle says they finished, if it says
+    enrolled: bool = True  # False: they have a Moodle account but haven't joined the course
 
 
 def moodle_url() -> str:
@@ -89,7 +94,8 @@ class MoodleApi:
             raise MoodleUnavailable(f"Couldn't reach Moodle: {type(error).__name__}") from error
         # Moodle answers 200 with {"exception": ..., "errorcode": ..., "message": ...} for a failed call.
         if isinstance(payload, dict) and "exception" in payload:
-            raise MoodleError(f"Moodle refused {function}: {payload.get('errorcode', 'unknown')}")
+            code = str(payload.get("errorcode", "unknown"))
+            raise MoodleError(f"Moodle refused {function}: {code}", code)
         return payload
 
     def find_user_id(self, member) -> int | None:
@@ -101,7 +107,14 @@ class MoodleApi:
         return None
 
     def course_status(self, moodle_user_id, course_id) -> CourseStatus:
-        payload = self._call("core_completion_get_course_completion_status", courseid=course_id, userid=moodle_user_id)
+        try:
+            payload = self._call(
+                "core_completion_get_course_completion_status", courseid=course_id, userid=moodle_user_id
+            )
+        except MoodleError as error:
+            if error.errorcode == "usernotenroled":  # logged in to Moodle, but not joined the course yet
+                return CourseStatus(False, enrolled=False)
+            raise
         status = (payload or {}).get("completionstatus") or {}
         completed = bool(status.get("completed"))
         times = [c.get("timecompleted") for c in status.get("completions", []) if c.get("timecompleted")]
@@ -115,6 +128,8 @@ class FakeMoodle:
     def __init__(self):
         self.users = {}  # BBMS member id -> Moodle user id
         self.completed = {}  # (Moodle user id, course id) -> when they finished (or None)
+        self.not_enrolled = set()  # (Moodle user id, course id) for members who haven't joined the course
+        self.refuse = ""  # an error code: every course question is refused with it
         self.down = False  # True: every question fails, as in an outage
         self.calls = []
 
@@ -135,7 +150,13 @@ class FakeMoodle:
         self.calls.append(("course_status", moodle_user_id, course_id))
         if self.down:
             raise MoodleUnavailable("Moodle is down")
+        if self.refuse:
+            raise MoodleError(
+                f"Moodle refused core_completion_get_course_completion_status: {self.refuse}", self.refuse
+            )
         key = (moodle_user_id, course_id)
+        if key in self.not_enrolled:
+            return CourseStatus(False, enrolled=False)
         return CourseStatus(key in self.completed, self.completed.get(key))
 
 
