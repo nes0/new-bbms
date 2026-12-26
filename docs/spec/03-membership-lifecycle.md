@@ -262,7 +262,10 @@ while building (change them in the code if the trustees decide otherwise):
   charge + 1 month, or the failure date. The member is emailed each time it fails. A charge-back marks the charge
   failed too.
 - **Mandate cancelled, failed or expired** (webhook): a Direct Debit payer starts leaving; a credit payer just loses
-  the backup. `mandates.replaced` (the member's bank changed) moves them to the new mandate.
+  the backup. `mandates.replaced` (the member's bank changed) moves them to the new mandate. The same when GoCardless
+  **refuses a payment because the mandate is no longer usable** (error `mandate_is_inactive`), rather than trying
+  again every night with no one told (added 2026-12-26: legacy logs the error, records nothing, and leaves the charge
+  due, found on the shadow site). The member's email says their Direct Debit has ended, not that they're leaving.
 - **Suspended members with no recorded suspension date** (imported ones) get today's date, so the 30 days start
   from the first check after cutover rather than marking them left at once.
 - **Leaving** (the member's "Leave", or a cancelled mandate) cancels the mandate at GoCardless and charges not yet

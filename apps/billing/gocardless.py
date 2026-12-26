@@ -30,7 +30,23 @@ logger = logging.getLogger(__name__)
 
 
 class GoCardlessError(Exception):
-    """GoCardless refused or couldn't be reached. The message is safe to show an admin."""
+    """GoCardless refused or couldn't be reached. The message is safe to show an admin.
+
+    `mandate_gone`: GoCardless refused because the mandate is failed, cancelled, expired or blocked (its error reason
+    `mandate_is_inactive`), so asking again won't help.
+    """
+
+    def __init__(self, message="", *, mandate_gone=False):
+        super().__init__(message)
+        self.mandate_gone = mandate_gone
+
+
+def _mandate_inactive(error) -> bool:
+    import gocardless_pro.errors
+
+    if not isinstance(error, gocardless_pro.errors.InvalidStateError):
+        return False
+    return any(isinstance(e, dict) and e.get("reason") == "mandate_is_inactive" for e in error.errors or [])
 
 
 @dataclass
@@ -54,7 +70,9 @@ class GoCardlessClient:
             return fn(*args, **kwargs)
         except gocardless_pro.errors.GoCardlessProError as error:
             logger.warning("GoCardless refused to %s: %s", what, error)
-            raise GoCardlessError(f"GoCardless couldn't {what}: {error}") from error
+            raise GoCardlessError(
+                f"GoCardless couldn't {what}: {error}", mandate_gone=_mandate_inactive(error)
+            ) from error
         except OSError as error:  # network
             raise GoCardlessError(f"Couldn't reach GoCardless to {what}.") from error
 
@@ -256,7 +274,9 @@ class FakeGoCardless:
         if idempotency_key in self.idempotency:
             return CreatedPayment(self.idempotency[idempotency_key], "pending_submission")
         if mandate_id in self.cancelled_mandates:
-            raise GoCardlessError("GoCardless couldn't take a Direct Debit payment: the mandate is cancelled.")
+            raise GoCardlessError(
+                "GoCardless couldn't take a Direct Debit payment: the mandate is cancelled.", mandate_gone=True
+            )
         payment_id = self._new_id("PM")
         self.payments[payment_id] = {
             "mandate": mandate_id,

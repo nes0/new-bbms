@@ -227,6 +227,10 @@ MOVED_BACK = (
     "legacy moves paid-until back as soon as a Direct Debit fails; the new system once its own retries have failed "
     "(03 §3.6)"
 )
+REFUSED = (
+    "legacy recorded no Direct Debit and left the charge due: GoCardless probably refused it (a mandate no longer "
+    "usable); the shadow sends nothing, so it can't tell (03 §3.6)"
+)
 JOINED = "joined in legacy during the day: the shadow's copy is from the morning before"
 SET_UP_ON_LEGACY = "a Direct Debit set up on legacy's pages: the shadow never sees them"
 
@@ -263,6 +267,26 @@ def _failed_direct_debits():
         status__in=(Charge.Status.PAID, Charge.Status.CANCELLED)
     )
     return {member_key(legacy_id, pk) for legacy_id, pk in failing.values_list("member__legacy_id", "member_id")}
+
+
+def _refused_direct_debits(since, until):
+    """Direct Debit payers with a subscription charge dated in the period that legacy left due with no payment at all:
+    legacy asked GoCardless and was refused (it logs the error and records nothing), most likely because the mandate
+    is no longer usable. The shadow's dry run can't know that, and takes the payment."""
+    from apps.billing.models import Charge
+    from apps.members.models import Member
+
+    if since is None or until is None:
+        return set()
+    refused = Charge.objects.filter(
+        kind=Charge.Kind.SUBSCRIPTION,
+        status=Charge.Status.DUE,
+        charge_date__gte=since.date(),
+        charge_date__lte=until.date(),
+        payments__isnull=True,
+        member__payment_method=Member.PaymentMethod.DIRECT_DEBIT,
+    )
+    return {member_key(legacy_id, pk) for legacy_id, pk in refused.values_list("member__legacy_id", "member_id")}
 
 
 def _is_a_retry(payment):
@@ -304,12 +328,15 @@ def payments(runs, since, until):
         retries[who].append(_is_a_retry(p))
     paypal = _paypal_payers()
     joined = _joined_during(since, until)
+    refused = _refused_direct_debits(since, until)
 
     def explain(who, mine, theirs):
         if not mine and who in joined:
             return JOINED
         if mine:
             from_credit = not theirs and all(s == Payment.Source.BALANCE for _, s in mine) and who in paypal
+            if not theirs and who in refused and all(s == Payment.Source.GOCARDLESS for _, s in mine):
+                return REFUSED
             return FROM_CREDIT if from_credit else ""
         if all(s == Payment.Source.GOCARDLESS_OLD for _, s in theirs):
             return OLD_STYLE
@@ -367,6 +394,7 @@ def members(runs, before, after=None, since=None, until=None):
     old_style = _old_style_payers(since) if since else set()
     retried = _retried_by_legacy()
     failed = _failed_direct_debits()
+    refused = _refused_direct_debits(since, until)
     from_credit = {
         p["member"]
         for run in runs
@@ -396,6 +424,8 @@ def members(runs, before, after=None, since=None, until=None):
             return f"paid in legacy during the day ({out_of_sight[who]})"
         if shadow_new and not legacy_change and field == "subscription_expires" and who in from_credit & paypal:
             return FROM_CREDIT
+        if shadow_new and not legacy_change and field == "subscription_expires" and who in refused:
+            return REFUSED
         if (
             field == "subscription_expires"
             and legacy_change

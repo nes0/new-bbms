@@ -321,6 +321,46 @@ class CompareTests(TestCase):
         labels = {r["member"]: r["explained"] for r in section["rows"]}
         self.assertEqual(labels, {8: compare.MOVED_BACK, 9: ""})
 
+    def test_a_direct_debit_legacy_was_refused_is_labelled(self):
+        """Legacy asked GoCardless, was refused (a dead mandate) and recorded nothing; the shadow's dry run took the
+        payment (shadow report of 2026-12-26). Not when legacy's charge has a payment, or isn't dated in the period."""
+        dd = "gocardless-variable"
+        refused, billed, earlier = (
+            member(8, payment_method=dd),
+            member(9, payment_method=dd),
+            member(10, payment_method=dd),
+        )
+        today = self.until.date()
+        Charge.objects.create(
+            member=refused, kind=Charge.Kind.SUBSCRIPTION, charge_date=today, status=Charge.Status.DUE
+        )
+        Charge.objects.create(
+            member=earlier,
+            kind=Charge.Kind.SUBSCRIPTION,
+            charge_date=today - timedelta(days=5),
+            status=Charge.Status.DUE,
+        )
+        failed = Charge.objects.create(
+            member=billed, kind=Charge.Kind.SUBSCRIPTION, charge_date=today, status=Charge.Status.DUE
+        )
+        self.dd(billed, NOW - timedelta(days=40), failed, status=Payment.Status.FAILED)
+        taken = [
+            {"member": n, "reason": "subscription", "source": dd, "amount_pence": 2500, "status": "pending"}
+            for n in (8, 9, 10)
+        ]
+        later = [
+            {"member": n, "field": "subscription_expires", "old": "2027-01-08", "new": "2027-01-26"} for n in (8, 9, 10)
+        ]
+        run = self.run_with(payments=taken, members=later)
+        payments = compare.payments([run], self.since, self.until)
+        labels = {row["member"]: row["explained"] for row in payments["rows"]}
+        self.assertEqual(labels, {8: compare.REFUSED, 9: "", 10: ""})
+        row = {"status": "active", "subscription_expires": "2027-01-08", "payment_method": dd}
+        before = {8: row, 9: row, 10: row}
+        section = compare.members([run], before, before, self.since, self.until)
+        labels = {r["member"]: r["explained"] for r in section["rows"]}
+        self.assertEqual(labels, {8: compare.REFUSED, 9: "", 10: ""})
+
     def test_old_style_and_retried_payments_events_are_labelled(self):
         old, retried = member(7), member(8)
         lapsed = Charge.objects.create(

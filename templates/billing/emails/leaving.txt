@@ -1,7 +1,7 @@
-{% autoescape off %}{{ site_name }}: you're leaving
+{% autoescape off %}{{ site_name }}: {% if mandate_ended %}your Direct Debit has ended{% else %}you're leaving{% endif %}
 Hello {{ member.given_name }},
 
-{% if cancel_paypal %}We've stopped charging you. Please cancel your PayPal subscription to {{ site_name }} yourself, in your PayPal account: we can't do that for you, and PayPal keeps taking payments until you do.{% else %}We've stopped your monthly payments.{% endif %} Your membership continues until {% if member.subscription_expires %}{{ member.subscription_expires|date:"j F Y" }}{% else %}the end of the period you've paid for{% endif %}, and then ends.
+{% if mandate_ended %}Your Direct Debit to {{ site_name }} has ended (cancelled at your bank, or it failed or expired), so we can't take your monthly payments any more.{% elif cancel_paypal %}We've stopped charging you. Please cancel your PayPal subscription to {{ site_name }} yourself, in your PayPal account: we can't do that for you, and PayPal keeps taking payments until you do.{% else %}We've stopped your monthly payments.{% endif %} Your membership continues until {% if member.subscription_expires %}{{ member.subscription_expires|date:"j F Y" }}{% else %}the end of the period you've paid for{% endif %}, and then ends.
 
-Changed your mind? Set up your payment again from your account page: {{ site_url }}/account/
+{% if mandate_ended %}To stay a member, set up your payment again from your account page:{% else %}Changed your mind? Set up your payment again from your account page:{% endif %} {{ site_url }}/account/
 {% endautoescape %}

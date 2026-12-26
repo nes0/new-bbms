@@ -196,12 +196,13 @@ def charge_failed(charge: Charge, today: date):
 
 
 @transaction.atomic
-def start_leaving(member, *, cancel_mandate=True, paypal_cancelled=False):
+def start_leaving(member, *, cancel_mandate=True, paypal_cancelled=False, mandate_ended=False):
     """The member leaves, or their Direct Debit or PayPal subscription is cancelled (03 §3.8): no more charges;
     access continues until their paid-until date, then the morning check marks them as left.
 
     BBMS can't cancel a PayPal subscription, so a PayPal payer who leaves is asked to cancel it at PayPal, unless
-    PayPal has just said it's cancelled (`paypal_cancelled`).
+    PayPal has just said it's cancelled (`paypal_cancelled`). `mandate_ended`: GoCardless says the member's mandate is
+    no longer usable, so the email says so rather than "we've stopped your payments".
     """
     member = Member.objects.select_for_update().get(pk=member.pk)
     if member.status in (Member.Status.LEFT, Member.Status.LEAVING):
@@ -223,13 +224,14 @@ def start_leaving(member, *, cancel_mandate=True, paypal_cancelled=False):
             if member.subscription_expires and until < member.subscription_expires:
                 extra["subscription_expires"] = until
     _set_status(member, Member.Status.LEAVING, payment_method="", mandate_id="", **extra)
-    emails.send(member, "leaving", cancel_paypal=cancel_paypal)
+    emails.send(member, "leaving", cancel_paypal=cancel_paypal, mandate_ended=mandate_ended)
     return member
 
 
 @transaction.atomic
 def mandate_gone(member):
-    """GoCardless says the mandate was cancelled (by the member's bank, say), failed or expired."""
+    """GoCardless says the mandate was cancelled (by the member's bank, say), failed or expired: by a webhook, or by
+    refusing a payment because of it."""
     member = Member.objects.select_for_update().get(pk=member.pk)
     if member.payment_method == Member.PaymentMethod.DIRECT_DEBIT and member.status not in (
         Member.Status.LEFT,
@@ -237,7 +239,7 @@ def mandate_gone(member):
     ):
         member.mandate_id = ""
         member.save(update_fields=["mandate_id"])
-        return start_leaving(member, cancel_mandate=False)
+        return start_leaving(member, cancel_mandate=False, mandate_ended=True)
     # A credit payer's backup, or someone who has already left: just forget it.
     member.mandate_id = ""
     member.save(update_fields=["mandate_id"])

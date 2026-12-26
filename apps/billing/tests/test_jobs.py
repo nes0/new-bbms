@@ -145,6 +145,36 @@ class BillDirectDebitTests(BillingTestCase):
         self.assertEqual(Charge.objects.get().status, "due")
         self.assertFalse(Payment.objects.exists())
 
+    def test_a_mandate_gocardless_says_is_dead_starts_leaving(self):
+        """GoCardless refuses a payment because the mandate is failed, cancelled, expired or blocked: treated as its
+        "mandate cancelled" notification, rather than asking again every night (shadow report of 2026-12-26)."""
+        member = payer(subscription_expires=date(2027, 1, 8))
+        self.gc.cancelled_mandates.append(member.mandate_id)
+        billing.create_charges(TODAY)
+        self.assertEqual(billing.bill_members(TODAY), {"mandate no longer usable": 1})
+        member.refresh_from_db()
+        self.assertEqual((member.status, member.mandate_id, member.payment_method), ("leaving", "", ""))
+        self.assertEqual(Charge.objects.get().status, "cancelled")
+        self.assertFalse(Payment.objects.exists())
+        self.assertEqual(self.gc.payments, {})
+        (email,) = mail.outbox
+        self.assertIn("your Direct Debit has ended", email.subject)
+        self.assertIn("can't take your monthly payments", email.body)
+        self.assertEqual(billing.bill_members(TODAY + timedelta(days=1)), {})
+
+    def test_a_credit_payers_dead_backup_mandate_is_forgotten(self):
+        member = payer(Member.PaymentMethod.CREDIT, mandate_id="MD-BACKUP")
+        self.gc.cancelled_mandates.append("MD-BACKUP")
+        top_up(member, 1000)
+        billing.create_charges(TODAY)
+        self.assertEqual(billing.bill_members(TODAY), {"mandate no longer usable": 1})
+        member.refresh_from_db()
+        self.assertEqual((member.status, member.mandate_id, member.payment_method), ("active", "", "balance"))
+        self.assertEqual(Charge.objects.get().status, "due")
+        self.assertEqual(mail.outbox, [])  # no "trying Direct Debit instead"
+        self.assertEqual(billing.bill_members(TODAY + timedelta(days=1)), {"credit too low": 1})
+        self.assertIn("couldn't be paid", mail.outbox[0].subject)
+
     def test_standing_order_and_cash_payers_charges_are_paid_from_credit(self):
         # Their money goes into credit (decided 2026-12-22): a charge is paid from it, or waits for their payment.
         waiting = payer(Member.PaymentMethod.STANDING_ORDER)
@@ -444,3 +474,29 @@ class HeartbeatTests(BillingTestCase):
         self.assertIn("HEARTBEAT_RETRY_DIRECT_DEBITS", warning.msg)
         with override_settings(JOB_HEARTBEATS={job: "https://x" for job in HEARTBEATS}):
             self.assertEqual(job_heartbeats_are_configured(None), [])
+
+
+class GoCardlessClientErrorTests(BillingTestCase):
+    """The real client tells a dead mandate apart from other refusals (GoCardless's error reason)."""
+
+    def refusal(self, error_class, reason):
+        import gocardless_pro.errors
+
+        from apps.billing import gocardless
+
+        client = object.__new__(gocardless.GoCardlessClient)
+        body = {"message": "refused", "errors": [{"reason": reason, "message": "refused"}]}
+
+        def refuse():
+            raise getattr(gocardless_pro.errors, error_class)(body)
+
+        with self.assertRaises(gocardless.GoCardlessError) as caught, self.assertLogs("apps.billing", "WARNING"):
+            client._call("take a Direct Debit payment", refuse)
+        return caught.exception
+
+    def test_an_inactive_mandate(self):
+        self.assertTrue(self.refusal("InvalidStateError", "mandate_is_inactive").mandate_gone)
+
+    def test_other_refusals(self):
+        self.assertFalse(self.refusal("InvalidStateError", "payment_already_submitted").mandate_gone)
+        self.assertFalse(self.refusal("ValidationFailedError", "mandate_is_inactive").mandate_gone)

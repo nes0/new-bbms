@@ -118,7 +118,10 @@ Choices made in the script (change them there if the trustees decide otherwise):
   check, where legacy would have kept them active. ❓ Trustees: check that list at cutover.
   A **leaving** member's charges not yet asked for are left out (the new system cancelled them when they started
   leaving), and one whose last month was paid by Direct Debit gets at most its charge date + 1 month + 7 days, as
-  leaving gives them (03 §3.8; added 2026-12-25).
+  leaving gives them (03 §3.8; added 2026-12-25). Never earlier than a month from the day the last paid charge was
+  paid, which is what paying it gave (03 §3.3): a charge paid late, by card after a cancelled Direct Debit, covers a
+  month from the payment, however early the next unpaid charge is (added 2026-12-26, after the shadow moved a member
+  back to their next charge date while legacy kept a month from their card payment).
 - **A charge legacy has tried more often than the new system would** (its first attempt and the `dd_retries`
   retries, 03 §3.6) is imported as **failed**, even with another of legacy's weekly attempts on its way (added
   2026-12-12): the new system would have given up and suspended the member after their grace period, then marked
@@ -238,7 +241,9 @@ cycles, about 8 weeks) with no unexplained differences.
   by an old-style GoCardless subscription; legacy's weekly retry of an unpaid month, and its keeping that member
   active, and its moving paid-until back as soon as a Direct Debit fails (added 2026-12-25); a PayPal payer's month
   taken from credit; legacy ending a suspension the next night, and letting a leaving
-  member go on their paid-until day; a member who joined, or set up a Direct Debit, on legacy's pages during the day.
+  member go on their paid-until day; a member who joined, or set up a Direct Debit, on legacy's pages during the day;
+  a Direct Debit legacy recorded nothing for, leaving that day's charge due, where the shadow took one: GoCardless
+  probably refused legacy (a mandate no longer usable), which the shadow's dry run can't know (added 2026-12-26).
 
 **Built 2026-12-03** (`apps/shadow/compare.py`), made by the 08:00 refresh, when the shadow's own records of the past
 day and the fresh copy of the live data are both at hand. Admins read it on the shadow site at `/shadow/reports/`, kept

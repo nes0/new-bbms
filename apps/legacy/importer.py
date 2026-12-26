@@ -1213,7 +1213,9 @@ class Importer:
 
     def _paid_until_from_charges(self):
         """Paid-until no later than the new system would have it (08 §8.2): the first unpaid subscription charge since
-        the member's last paid one, or a month after it if that charge's Direct Debit is on its way (03 §3.3).
+        the member's last paid one, or a month after it if that charge's Direct Debit is on its way (03 §3.3); but never
+        before a month from the day that last paid charge was paid, which is what paying it gave (03 §3.3: a charge
+        paid late, by card after a cancelled Direct Debit, say, covers a month from the payment).
 
         Legacy moves paid-until a month on each time it asks GoCardless for a payment, and back if it fails. A member
         stuck in legacy's weekly retries (each new attempt moves paid-until on again, and leaves every unpaid charge
@@ -1222,10 +1224,13 @@ class Importer:
         from apps.site_settings.models import SiteSettings
 
         last_paid = defaultdict(lambda: date.min)
-        for member_id, charge_date in Charge.objects.filter(
+        paid_on = {}  # member: the day their last paid charge was paid
+        for member_id, charge_date, paid in Charge.objects.filter(
             kind=Charge.Kind.SUBSCRIPTION, status=Charge.Status.PAID
-        ).values_list("member_id", "charge_date"):
-            last_paid[member_id] = max(last_paid[member_id], charge_date)
+        ).values_list("member_id", "charge_date", "paid_on"):
+            if charge_date >= last_paid[member_id]:
+                last_paid[member_id] = charge_date
+                paid_on[member_id] = paid
         # Leaving members: the new system cancelled their charges not yet asked for when they started leaving (03 §3.8).
         leaving = set(Member.objects.filter(status=Member.Status.LEAVING).values_list("pk", flat=True))
         first_unpaid = {}  # member: (charge date, on its way)
@@ -1238,7 +1243,7 @@ class Importer:
             if charge_date > last_paid[member_id] and charge_date < first_unpaid.get(member_id, (date.max,))[0]:
                 first_unpaid[member_id] = (charge_date, status == Charge.Status.PROCESSING)
         until_for = {
-            member_id: add_month(unpaid) if on_its_way else unpaid
+            member_id: max(add_month(unpaid) if on_its_way else unpaid, add_month(paid_on.get(member_id) or date.min))
             for member_id, (unpaid, on_its_way) in first_unpaid.items()
         }
         # A leaving member whose last month was paid by Direct Debit keeps access to a month after its charge date plus

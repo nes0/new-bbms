@@ -113,8 +113,16 @@ def bill_members(today: date) -> dict:
         try:
             outcome = bill_member(member, today)
         except gocardless.GoCardlessError as error:
-            logger.error("Billing member %s failed: %s", member.pk, error)
-            outcome = "error"
+            if not error.mandate_gone:
+                logger.error("Billing member %s failed: %s", member.pk, error)
+                outcome = "error"
+            else:
+                # The mandate is dead (failed, cancelled, expired or blocked), so asking again each night won't help.
+                # Treated as GoCardless's own "mandate cancelled" notification (03 §3.6): a Direct Debit payer starts
+                # leaving and is told; a credit payer loses the backup, and is told their credit is too low next night.
+                logger.warning("Billing member %s: the mandate is no longer usable: %s", member.pk, error)
+                membership.mandate_gone(member)
+                outcome = "mandate no longer usable"
         results[outcome] += 1
     return dict(results)
 
