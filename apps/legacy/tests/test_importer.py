@@ -763,6 +763,8 @@ class PaidUntilTests(TestCase):
             # March's Direct Debit was cancelled and they paid it by card on 2 April; April's charge is due (legacy's
             # attempt to take it was refused), and paid-until is still a month from the card payment
             user(16, "card@example.com", payment_method=dd, subscription_expires=datetime(2025, 5, 2)),
+            # February's charge paid by a late retry on 2 April; March's has failed
+            user(17, "retry@example.com", payment_method=dd, subscription_expires=datetime(2025, 4, 10)),
         ]
         tables["subscription_charge"] += [
             charge(20, 7, 3, "paid"),
@@ -783,6 +785,8 @@ class PaidUntilTests(TestCase):
             charge(35, 15, 3, "paid"),
             {**charge(36, 16, 3, "paid"), "payment_date": datetime(2025, 4, 2)},
             charge(37, 16, 4, "due"),
+            {**charge(38, 17, 2, "paid"), "payment_date": datetime(2025, 4, 2)},
+            charge(39, 17, 3, "failed"),
         ]
         tables["payments"] += [
             payment(130 + n, 12, "subscription", dd, 20.0, ref="31", status=status)
@@ -810,6 +814,11 @@ class PaidUntilTests(TestCase):
     def test_a_charge_paid_late_covers_a_month_from_its_payment(self):
         """As the new system has it (03 §3.3), however early the next unpaid charge (shadow report of 2026-12-26)."""
         self.assertEqual(self.expires(16), "2025-05-02")
+
+    def test_after_a_failed_charge_paid_until_is_counted_from_charge_dates(self):
+        """A failed Direct Debit puts paid-until back to the last paid charge's date + 1 month (`charge_failed`, 03
+        §3.6), however late that charge was paid (shadow report of 2026-12-27)."""
+        self.assertEqual(self.expires(17), "2025-03-10")
 
     def test_a_leaving_direct_debit_payer_keeps_a_week_past_the_month_paid_for(self):
         """As `start_leaving` has it (03 §3.8): the charge date + 1 month + 7 days, never later than legacy's date."""

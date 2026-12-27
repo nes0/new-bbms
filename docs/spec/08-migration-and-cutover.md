@@ -121,7 +121,9 @@ Choices made in the script (change them there if the trustees decide otherwise):
   leaving gives them (03 §3.8; added 2026-12-25). Never earlier than a month from the day the last paid charge was
   paid, which is what paying it gave (03 §3.3): a charge paid late, by card after a cancelled Direct Debit, covers a
   month from the payment, however early the next unpaid charge is (added 2026-12-26, after the shadow moved a member
-  back to their next charge date while legacy kept a month from their card payment).
+  back to their next charge date while legacy kept a month from their card payment). Not when that next charge has
+  failed: a failed Direct Debit puts paid-until back to the last paid charge's date + 1 month (03 §3.6), however late
+  that charge was paid (corrected 2026-12-27).
 - **A charge legacy has tried more often than the new system would** (its first attempt and the `dd_retries`
   retries, 03 §3.6) is imported as **failed**, even with another of legacy's weekly attempts on its way (added
   2026-12-12): the new system would have given up and suspended the member after their grace period, then marked
