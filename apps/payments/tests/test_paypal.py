@@ -57,7 +57,12 @@ class PayPalTestCase(TestCase):
         )
 
     def paypal_payer(self, **fields):
-        return payer(Member.PaymentMethod.PAYPAL, day=self.today.day, paypal_subscription_id="I-SUB1", **fields)
+        return payer(
+            Member.PaymentMethod.PAYPAL,
+            day=membership.payment_day_for(self.today),
+            paypal_subscription_id="I-SUB1",
+            **fields,
+        )
 
 
 class JoiningTests(PayPalTestCase):

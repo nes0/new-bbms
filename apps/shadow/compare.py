@@ -270,9 +270,10 @@ def _failed_direct_debits():
 
 
 def _refused_direct_debits(since, until):
-    """Direct Debit payers with a subscription charge dated in the period that legacy left due with no payment at all:
-    legacy asked GoCardless and was refused (it logs the error and records nothing), most likely because the mandate
-    is no longer usable. The shadow's dry run can't know that, and takes the payment."""
+    """Direct Debit payers with a subscription charge legacy has left due with no payment at all, dated in the period
+    or before it: legacy asked GoCardless and was refused (it logs the error and records nothing), most likely because
+    the mandate is no longer usable. The shadow's dry run can't know that, and takes the payment, again each night
+    while the charge stays due in legacy's copy."""
     from apps.billing.models import Charge
     from apps.members.models import Member
 
@@ -281,7 +282,6 @@ def _refused_direct_debits(since, until):
     refused = Charge.objects.filter(
         kind=Charge.Kind.SUBSCRIPTION,
         status=Charge.Status.DUE,
-        charge_date__gte=since.date(),
         charge_date__lte=until.date(),
         payments__isnull=True,
         member__payment_method=Member.PaymentMethod.DIRECT_DEBIT,

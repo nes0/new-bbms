@@ -323,7 +323,8 @@ class CompareTests(TestCase):
 
     def test_a_direct_debit_legacy_was_refused_is_labelled(self):
         """Legacy asked GoCardless, was refused (a dead mandate) and recorded nothing; the shadow's dry run took the
-        payment (shadow report of 2026-12-26). Not when legacy's charge has a payment, or isn't dated in the period."""
+        payment (shadow report of 2026-12-26), and again each night while the charge stays due (2026-12-28). Not when
+        legacy's charge has a payment."""
         dd = "gocardless-variable"
         refused, billed, earlier = (
             member(8, payment_method=dd),
@@ -354,12 +355,12 @@ class CompareTests(TestCase):
         run = self.run_with(payments=taken, members=later)
         payments = compare.payments([run], self.since, self.until)
         labels = {row["member"]: row["explained"] for row in payments["rows"]}
-        self.assertEqual(labels, {8: compare.REFUSED, 9: "", 10: ""})
+        self.assertEqual(labels, {8: compare.REFUSED, 9: "", 10: compare.REFUSED})
         row = {"status": "active", "subscription_expires": "2027-01-08", "payment_method": dd}
         before = {8: row, 9: row, 10: row}
         section = compare.members([run], before, before, self.since, self.until)
         labels = {r["member"]: r["explained"] for r in section["rows"]}
-        self.assertEqual(labels, {8: compare.REFUSED, 9: "", 10: ""})
+        self.assertEqual(labels, {8: compare.REFUSED, 9: "", 10: compare.REFUSED})
 
     def test_old_style_and_retried_payments_events_are_labelled(self):
         old, retried = member(7), member(8)
