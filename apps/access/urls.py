@@ -31,6 +31,7 @@ urlpatterns = [
     path("api/devices/v2/machine-status", machine_api.machine_status, name="v2-machine-status"),
     path("api/devices/v2/meter", machine_api.meter, name="v2-meter"),
     path("api/devices/v2/current", machine_api.current, name="v2-current"),
+    path("api/devices/v2/sounder", machine_api.sounder_tuning, name="v2-sounder"),
     path("api/devices/v2/hot-work", fire_watch_api.hot_work, name="v2-hot-work"),
     path("api/devices/v2/fire-watch", fire_watch_api.fire_watch, name="v2-fire-watch"),
     # Activity and who's in the space (06 §6.7)

@@ -24,7 +24,7 @@ from apps.access.api_v2 import (
     unix,
 )
 
-from . import live_current, rules
+from . import live_current, rules, sounder
 from .models import Equipment, MachineStatusChange, MeterReading, UsageSession
 
 RECENT_SESSION = timedelta(hours=1)  # a meter reading may still be credited to a session that ended this recently
@@ -50,6 +50,7 @@ def machine_payload(equipment: Equipment) -> dict:
             "current_threshold_amps": str(threshold) if current_mode and threshold is not None else None,
             "report_current": live_current.is_reporting(equipment),
         },
+        "sounder": sounder.saved(equipment),
     }
 
 
@@ -292,6 +293,18 @@ def current(request):
         return JsonResponse({"accepted": False, "report_current": False})
     live_current.record(equipment, request.device, amps)
     return JsonResponse({"accepted": True, "report_current": True})
+
+
+@require_http_methods(["POST"])
+@device_api_v2
+def sounder_tuning(request):
+    """While an admin tunes the reader's sounder (05 §5.4): what it last played in, what to play next out."""
+    equipment = equipment_or_error(request.device)
+    data = json_body(request, required=False)
+    frequency_hz = int_field(data, "frequency_hz", minimum=0, maximum=100000, required=False)
+    volume = int_field(data, "volume", minimum=0, maximum=100, required=False)
+    played = int_field(data, "played", minimum=0, required=False)
+    return JsonResponse(sounder.reader_call(equipment, frequency_hz=frequency_hz, volume=volume, played=played))
 
 
 def record_offline_session(device, fob, event) -> str:

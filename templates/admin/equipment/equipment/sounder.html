@@ -1,0 +1,122 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{# Tune a machine reader's sounder by ear: start tuning, try notes and volumes, then save or cancel (05 §5.4). #}
+{% block extrastyle %}{{ block.super }}
+  <style>
+    .sounder { max-width: 760px; }
+    .sounder .controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 12px 0; }
+    .sounder .controls form { margin: 0; }
+    .sounder .stats { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 16px 0; }
+    .sounder .stat-value { font-size: 1.6rem; font-variant-numeric: tabular-nums; color: var(--body-fg); }
+    .sounder .stat-label { color: var(--body-quiet-color); font-size: 0.8125rem; }
+    .sounder fieldset { border: 1px solid var(--hairline-color); border-radius: 4px; padding: 12px 16px; margin: 16px 0; }
+    .sounder fieldset:disabled { opacity: 0.55; }
+    .sounder legend { padding: 0 6px; font-weight: 600; }
+    .sounder .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0; }
+    .sounder .row > label:first-child { min-width: 7em; }
+    .sounder input[type="range"] { flex: 1 1 240px; min-width: 0; }
+    .sounder input[type="number"] { width: 6.5em; }
+    .sounder output { font-variant-numeric: tabular-nums; min-width: 9em; }
+    .sounder .note { min-height: 1.4em; color: var(--body-quiet-color); font-variant-numeric: tabular-nums; }
+    .sounder .error { color: var(--error-fg); }
+  </style>
+{% endblock %}
+{% block breadcrumbs %}
+  <div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">Home</a> ›
+    <a href="{% url 'admin:app_list' opts.app_label %}">{{ opts.app_config.verbose_name }}</a> ›
+    <a href="{% url 'admin:equipment_equipment_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a> ›
+    <a href="{% url 'admin:equipment_equipment_change' equipment.pk %}">{{ equipment.name }}</a> ›
+    Sounder tuning
+  </div>
+{% endblock %}
+{% block content %}
+<div class="sounder">
+  <p>Each reader's sounder is loudest at a slightly different note, depending on its parts, so choose it by ear
+    while standing at the reader. While tuning is on, the reader plays each change you make here, within a couple
+    of seconds. Some machines may also want a quieter sounder.</p>
+
+  {% if not reader %}
+    <p class="errornote">This machine has no fob reader: add a device with the device id
+      <code>{{ equipment.slug }}</code>.</p>
+  {% endif %}
+
+  <p>Saved: <strong>{{ equipment.sounder_frequency_hz }} Hz</strong>, <strong>{{ equipment.sounder_volume }}%</strong>.</p>
+
+  <div class="controls">
+    {% if tuning %}
+      <form method="post">{% csrf_token %}
+        <button type="submit" name="action" value="save" class="button default">Save</button>
+        <button type="submit" name="action" value="cancel" class="button">Cancel</button>
+      </form>
+    {% else %}
+      <form method="post">{% csrf_token %}
+        <button type="submit" name="action" value="start" class="button default">Start tuning</button>
+      </form>
+    {% endif %}
+    <span id="status" aria-live="polite">{% if tuning %}Tuning.{% else %}Not tuning.{% endif %}</span>
+  </div>
+  {% if tuning %}
+    <p class="help">Tap a fob on the reader to have it start now; otherwise it starts at its next check-in (within
+      {{ check_in_minutes }} minute{{ check_in_minutes|pluralize }}{% if reader.last_heartbeat %}; last heard from
+      {{ reader.last_heartbeat|timesince }} ago{% endif %}). If the fob is allowed on the machine, the tap starts a
+      session as usual, so tap out again. Tuning ends by itself after {{ tune_minutes }} minutes with no change here.
+      <strong>Save</strong> keeps the note and volume being tried; <strong>Cancel</strong> keeps the saved ones.</p>
+  {% else %}
+    <p class="help">Tuning starts from the saved settings and ends by itself after {{ tune_minutes }} minutes with no
+      change here.</p>
+  {% endif %}
+
+  <div class="stats">
+    <div><div class="stat-value" id="trying">–</div><div class="stat-label">Trying</div></div>
+    <div><div class="stat-value" id="played">–</div><div class="stat-label">Reader last played</div></div>
+    <div><div class="stat-value" id="called">–</div><div class="stat-label">Reader last asked</div></div>
+  </div>
+
+  <fieldset id="tune"{% if not tuning %} disabled{% endif %}>
+    <legend>Try</legend>
+    <div class="row">
+      <label for="frequency">Note (Hz)</label>
+      <input type="number" id="frequency" min="{{ min_hz }}" max="{{ max_hz }}" step="10">
+      <input type="range" id="frequency-slider" min="{{ min_hz }}" max="{{ max_hz }}" step="10"
+             aria-label="Note (Hz)">
+    </div>
+    <div class="row">
+      <label for="volume">Volume</label>
+      <input type="range" id="volume" min="0" max="100" step="1">
+      <output id="volume-label" for="volume"></output>
+    </div>
+    <div class="row">
+      <label for="pattern">Play</label>
+      <select id="pattern">
+        {% for value, label in patterns %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+      </select>
+      <button type="button" class="button" id="play">Play</button>
+    </div>
+    <p class="help">Changing the note or volume plays it. <em>Switching on</em> and <em>off</em> also play a note
+      a minor third lower.</p>
+  </fieldset>
+
+  <fieldset id="sweep-box"{% if not tuning %} disabled{% endif %}>
+    <legend>Sweep</legend>
+    <div class="row">
+      <label for="sweep-from">From (Hz)</label>
+      <input type="number" id="sweep-from" min="{{ min_hz }}" max="{{ max_hz }}" step="10" value="2400">
+      <label for="sweep-to">to</label>
+      <input type="number" id="sweep-to" min="{{ min_hz }}" max="{{ max_hz }}" step="10" value="4000">
+      <label for="sweep-step">in steps of</label>
+      <input type="number" id="sweep-step" min="10" max="1000" step="10" value="50">
+    </div>
+    <div class="row">
+      <button type="button" class="button" id="sweep">Sweep</button>
+      <button type="button" class="button" id="sweep-stop" disabled>Stop at this note</button>
+    </div>
+    <p class="help">Plays each note in turn, the next as soon as the reader says it played the last (a few seconds
+      each). Stop when it sounds loudest: it goes back to the note last played and plays it again.</p>
+    <p class="note" id="sweep-status" aria-live="polite"></p>
+  </fieldset>
+</div>
+{{ state_url|json_script:"state-url" }}
+{{ tuning|json_script:"tuning-on" }}
+<script src="{% static 'js/sounder.js' %}"></script>
+{% endblock %}

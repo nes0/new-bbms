@@ -1,3 +1,4 @@
+import json
 from decimal import Decimal, InvalidOperation
 
 from django import forms
@@ -12,13 +13,14 @@ from django.utils.html import format_html
 
 from apps.payments import services
 
-from . import lifetime, live_current, notices, photos, rules
+from . import lifetime, live_current, notices, photos, rules, sounder
 from .models import (
     Equipment,
     EquipmentPhoto,
     Induction,
     MachineStatusChange,
     ServiceRecord,
+    SounderTuning,
     TrainingCompletion,
     UsageSession,
 )
@@ -158,6 +160,9 @@ class EquipmentAdmin(admin.ModelAdmin):
                     "meter_mode",
                     "current_threshold_amps",
                     "live_current_link",
+                    "sounder_frequency_hz",
+                    "sounder_volume",
+                    "sounder_link",
                     "idle_auto_end_minutes",
                     "service_interval_hours",
                     "total_hours",
@@ -189,6 +194,7 @@ class EquipmentAdmin(admin.ModelAdmin):
     readonly_fields = (
         "legacy_id",
         "live_current_link",
+        "sounder_link",
         "total_hours",
         "hours_since_service_display",
         "service_due_display",
@@ -238,9 +244,22 @@ class EquipmentAdmin(admin.ModelAdmin):
             " Reporting now." if live_current.is_reporting(equipment) else "",
         )
 
+    @admin.display(description="Sounder tuning")
+    def sounder_link(self, equipment):
+        if not equipment.pk:
+            return "Save the machine first."
+        url = reverse("admin:equipment_equipment_sounder", args=[equipment.pk])
+        return format_html(
+            '<a href="{}">Tune the reader\'s sounder by ear</a>: its loudest note depends on its parts.{}',
+            url,
+            " Tuning now." if sounder.is_tuning(equipment) else "",
+        )
+
     def get_urls(self):
         view = self.admin_site.admin_view
         return [
+            path("<int:pk>/sounder/", view(self.sounder_view), name="equipment_equipment_sounder"),
+            path("<int:pk>/sounder/state/", view(self.sounder_state), name="equipment_equipment_sounder_state"),
             path("<int:pk>/current/", view(self.live_current_view), name="equipment_equipment_live_current"),
             path(
                 "<int:pk>/current/readings/",
@@ -296,6 +315,69 @@ class EquipmentAdmin(admin.ModelAdmin):
 
     def live_current_readings(self, request, pk):
         return JsonResponse(live_current.snapshot(self._machine_to_change(request, pk)))
+
+    def sounder_view(self, request, pk):
+        """Start sounder tuning, then save or cancel it (05 §5.4). The page's live changes go to sounder_state."""
+        from apps.site_settings.models import SiteSettings
+
+        equipment = self._machine_to_change(request, pk)
+        if request.method == "POST":
+            action = request.POST.get("action")
+            if action == "start":
+                sounder.start(equipment)
+            elif action == "save":
+                if sounder.save(equipment):
+                    equipment.refresh_from_db()
+                    messages.success(
+                        request, f"Sounder saved: {equipment.sounder_frequency_hz} Hz, {equipment.sounder_volume}%."
+                    )
+                else:
+                    messages.error(request, "Tuning had already ended, so there was nothing to save.")
+            elif action == "cancel":
+                sounder.cancel(equipment)
+            return redirect("admin:equipment_equipment_sounder", pk=pk)
+        context = {
+            **self.admin_site.each_context(request),
+            "opts": self.model._meta,
+            "original": equipment,
+            "title": f"Sounder tuning: {equipment.name}",
+            "equipment": equipment,
+            "tuning": sounder.is_tuning(equipment),
+            "tune_minutes": int(sounder.TUNE_FOR.total_seconds() // 60),
+            "state_url": reverse("admin:equipment_equipment_sounder_state", args=[pk]),
+            "reader": reader_for(equipment),
+            "check_in_minutes": max(1, round(SiteSettings.load().reader_check_in_seconds / 60)),
+            "patterns": SounderTuning.Pattern.choices,
+            "min_hz": sounder.MIN_HZ,
+            "max_hz": sounder.MAX_HZ,
+        }
+        return TemplateResponse(request, "admin/equipment/equipment/sounder.html", context)
+
+    def sounder_state(self, request, pk):
+        """GET: what the page shows. POST: a change to what's being tried (JSON), then the same."""
+        equipment = self._machine_to_change(request, pk)
+        if request.method == "POST":
+            try:
+                data = json.loads(request.body or b"{}")
+                frequency_hz, volume = data.get("frequency_hz"), data.get("volume")
+                pattern, play = data.get("pattern"), bool(data.get("play"))
+                for value, low, high in (
+                    (frequency_hz, sounder.MIN_HZ, sounder.MAX_HZ),
+                    (volume, sounder.MIN_VOLUME, sounder.MAX_VOLUME),
+                ):
+                    if value is not None and (type(value) is not int or not low <= value <= high):
+                        raise ValueError
+                if pattern is not None and pattern not in SounderTuning.Pattern.values:
+                    raise ValueError
+            except (ValueError, AttributeError):
+                return JsonResponse(
+                    {"error": f"Frequency {sounder.MIN_HZ}-{sounder.MAX_HZ} Hz, volume 0-100%."}, status=400
+                )
+            changes = {"frequency_hz": frequency_hz, "volume": volume, "pattern": pattern, "play": play}
+            tried = sounder.try_settings(equipment, **changes)
+            if not tried:
+                return JsonResponse({**sounder.snapshot(equipment), "error": "Tuning has ended."}, status=409)
+        return JsonResponse(sounder.snapshot(equipment))
 
     @admin.display(description="Running hours (total)")
     def total_hours(self, equipment):

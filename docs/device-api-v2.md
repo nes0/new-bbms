@@ -31,6 +31,7 @@ brief, spec 09.
 | session `heartbeat` | straight after a tap-in, then every `session_heartbeat_seconds` (60) |
 | `meter` | every 60 s while the motor runs, and when a session ends |
 | `current` | every 2 s while `machine.meter.report_current` is true |
+| `sounder` | every 2 s while `machine.sounder.tuning` is true |
 | `allowed-fobs` | when check-in returns `refresh_cache` or a `cache_version` you don't hold |
 | `firmware/manifest` | when check-in's `firmware.version` isn't the version you run, and nobody is using the device |
 
@@ -64,12 +65,20 @@ when an admin has chosen a firmware for this device.
 {"name": "Red laser", "config_version": 7, "hourly_rate_pence": 300, "minimum_minutes": 15,
  "status": "working", "status_note": "", "status_since": 1793900000,
  "in_use_by": "Kim K.", "session_id": 1234,
- "meter": {"mode": "current", "current_threshold_amps": "2.50", "report_current": false}}
+ "meter": {"mode": "current", "current_threshold_amps": "2.50", "report_current": false},
+ "sounder": {"frequency_hz": 2880, "volume": 100, "tuning": false}}
 ```
 `status` is `working` or `out_of_order`. `in_use_by` and `session_id` are `null` when idle. The threshold is a decimal
 **string**, and `null` in `session` mode. `config_version` goes up whenever anything you show or use changes.
 `report_current` is true while an admin is watching the machine's live current (see `POST current`); it doesn't
 change `config_version`.
+
+`sounder` is the sounder's **saved** settings, chosen by ear while commissioning the reader (see `POST sounder`):
+`frequency_hz` (1000-6000) is the main note: a fob read plays it; switching on plays a note a minor third below
+(× 5/6) then it; switching off, it then the lower note. `volume` (0-100) is percent of full loudness, of the
+amplitude: 50 is 6 dB quieter, 10 is 20 dB quieter, 0 silent. Set the PWM duty to asin(volume / 100) / π (50% at
+100, 16.7% at 50, 3.2% at 10). If `sounder` or any field of it is missing, use 2880 Hz and 100. A change to the saved
+settings bumps `config_version`; `tuning` doesn't.
 
 ## `POST access`
 `{"card": "0001234567"}`. Always `200` with `{"allowed", "reason", "display_name"}` (`display_name` is `null` for an
@@ -141,6 +150,22 @@ Responses: `{"accepted": true, "report_current": true}`, or `{"accepted": false,
 admin has stopped or the 15 minutes they switched it on for are up: stop sending. Readings that fail to send are
 dropped; don't queue them. Reporting is switched on in the admin, so a reader learns of it at its next check-in or the
 next tap.
+
+## `POST sounder` (sounder tuning, any machine reader)
+While `machine.sounder.tuning` is true, an admin is choosing the sounder's note and volume on BBMS's admin page,
+standing at the reader. Start as soon as a `machine` says so (an admin taps a fob to start it at once; the tap is
+handled as usual), then call this every 2 seconds with what you last played and that play's `play_id` (`null`
+before playing anything): `{"frequency_hz": 3100, "volume": 80, "played": 6}`.
+
+Reply: `{"tuning": true, "frequency_hz": 3150, "volume": 80, "pattern": "fob", "play_id": 7}`. Whenever `play_id`
+differs from the last you played, play `pattern` at those settings and report it as `played` next time. `pattern`
+is `"fob"`, `"on"`, `"off"` or `"all"` (the three in turn, with a pause between). Show the setting being tried on
+the screen ("Sounder tuning: 3150 Hz, 80%"); taps and the Stop button work as usual.
+
+`{"tuning": false}` ends it: go back to `machine.sounder`. Stop too when a `machine` arrives with `sounder.tuning`
+false, and on a 404 (an older BBMS). Any other failure: keep calling at the same pace and play nothing new.
+`machine.sounder` always holds the saved settings, never those being tried. Tuning ends when the admin saves or
+cancels, or by itself after 15 minutes with no change from them.
 
 ## `GET allowed-fobs`
 ```json

@@ -10,6 +10,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.contrib.auth.models import Group
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
 from django.db.models import F
 from django.db.models.signals import post_delete
@@ -81,6 +82,20 @@ class Equipment(models.Model):
     # While set and in the future, the reader sends its current readings every few seconds, so an admin can watch
     # them and choose a threshold (05 §5.4, live current). Set from the machine's "Live current" admin page.
     report_current_until = models.DateTimeField(null=True, blank=True, editable=False)
+    # The reader's sounder (05 §5.4, sounder tuning): its main note and loudness, chosen by ear while commissioning,
+    # because each reader's loudest note depends on its parts. Tried out from the machine's "Sounder" admin page.
+    sounder_frequency_hz = models.PositiveIntegerField(
+        "sounder note (Hz)",
+        default=2880,
+        validators=[MinValueValidator(1000), MaxValueValidator(6000)],
+        help_text="1000 to 6000. Choose it by ear on the sounder tuning page.",
+    )
+    sounder_volume = models.PositiveSmallIntegerField(
+        "sounder volume (%)",
+        default=100,
+        validators=[MaxValueValidator(100)],
+        help_text="Percent of full loudness: 50 is 6 dB quieter, 10 is 20 dB quieter, 0 silent.",
+    )
 
     # Bumped whenever something a reader shows or uses changes, so readers know to re-read it (spec 09 §9.4).
     config_version = models.PositiveIntegerField(default=1, editable=False)
@@ -122,6 +137,8 @@ class Equipment(models.Model):
         "meter_mode",
         "current_threshold_amps",
         "idle_auto_end_minutes",
+        "sounder_frequency_hz",
+        "sounder_volume",
     )
 
     def __str__(self):
@@ -367,6 +384,35 @@ class CurrentSample(models.Model):
 
     def __str__(self):
         return f"{self.equipment} · {self.amps} A · {self.measured_at:%H:%M:%S}"
+
+
+class SounderTuning(models.Model):
+    """The sounder settings an admin is trying on a machine's reader, while tuning it (05 §5.4, sounder tuning).
+
+    One per machine, kept between tunings so `play_id` only goes up. The saved settings are on the machine.
+    """
+
+    class Pattern(models.TextChoices):
+        FOB = "fob", "Fob read"
+        ON = "on", "Switching on"
+        OFF = "off", "Switching off"
+        ALL = "all", "All three"
+
+    equipment = models.OneToOneField(Equipment, on_delete=models.CASCADE, related_name="sounder_tuning")
+    # Tuning while this is in the future. Each change from the admin pushes it on, so a forgotten page ends it.
+    until = models.DateTimeField(null=True, blank=True)
+    frequency_hz = models.PositiveIntegerField(default=2880)
+    volume = models.PositiveSmallIntegerField(default=100)
+    pattern = models.CharField(max_length=3, choices=Pattern.choices, default=Pattern.FOB)
+    play_id = models.PositiveIntegerField(default=0)  # +1 for each thing the reader should play
+    # What the reader last said it played, and when it last asked.
+    played = models.PositiveIntegerField(null=True, blank=True)
+    played_frequency_hz = models.PositiveIntegerField(null=True, blank=True)
+    played_volume = models.PositiveSmallIntegerField(null=True, blank=True)
+    reader_called_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"{self.equipment} · {self.frequency_hz} Hz · {self.volume}%"
 
 
 class ServiceRecord(models.Model):

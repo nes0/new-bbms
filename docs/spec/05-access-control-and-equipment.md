@@ -296,6 +296,17 @@ if it's out of order, that status and note.
       2 seconds (`POST current`) and shows the reading on its screen. The page draws the last 5 minutes against the
       threshold, shows the lowest and highest of the last minute, and saves a new threshold. It works in either mode,
       so a threshold can be chosen before a machine is switched to current draw. Readings are kept for a day.
+    - **Sounder tuning** (built 2026-12-31, a commissioning step beside the threshold): the reader's piezo
+      sounder has an inductor in series whose resonance varies with the parts (about 2.9 to 3.9 kHz), so each
+      reader's loudest note is found by ear. On a machine's *Sounder tuning* admin page an admin starts tuning;
+      the machine object says `sounder.tuning: true` and the reader calls `POST sounder` every 2 seconds, playing
+      whatever it's sent each time `play_id` changes. The page has the note (number and slider, 10 Hz steps), the
+      volume (slider, shown in dB), the pattern (fob read, switching on, off, or all three), **Play**, a **Sweep**
+      run by the page (the next note once the reader reports the last played; *Stop at this note* goes back to the
+      note last played), **Save** and **Cancel**, and shows what the reader last played and when it last asked.
+      Changing the note or volume plays it. Tuning ends on Save or Cancel, or after 15 minutes with no change.
+      The saved note and volume (`machine.sounder`, defaults 2880 Hz and 100%) are kept on the machine, can also be
+      typed on its page, and bump `config_version`. Firmware: `docs/device-api-v2.md`.
     - **Tapped-in time** (`mode: "session"`): running time is the time a member is tapped in. The reader doesn't
       need a current sensor and doesn't send meter readings; BBMS works it out from session start and end times.
 - In current mode the reader reports `POST meter` with `{active_seconds (since its last report), seq (a counter
