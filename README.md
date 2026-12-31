@@ -38,12 +38,12 @@
 | apps/discord/linking.py                                         |      129 |       12 |       38 |        5 |     90% |90, 141-142, 166, 171-\>173, 185, 198-199, 210-213, 217 |
 | apps/discord/management/commands/sync\_discord.py               |       10 |        2 |        2 |        1 |     75% |     11-12 |
 | apps/discord/views.py                                           |       62 |        2 |       10 |        1 |     96% |     41-42 |
-| apps/equipment/admin.py                                         |      283 |       16 |       80 |       16 |     90% |66-\>68, 72-73, 270-\>282, 275, 313-317, 378, 388-\>392, 421, 432, 433-\>443, 442, 474-\>477, 479, 481-\>485, 483-484, 486-\>exit, 489-\>491, 495 |
-| apps/equipment/api\_v2.py                                       |      185 |        5 |       66 |        6 |     96% |202, 208-\>214, 259, 303, 305, 308 |
+| apps/equipment/admin.py                                         |      326 |       17 |      102 |       19 |     90% |68-\>70, 74-75, 289-\>301, 294, 335, 336-\>338, 359-\>380, 395-399, 460, 470-\>474, 503, 514, 515-\>525, 524, 556-\>559, 561, 563-\>567, 565-566, 568-\>exit, 571-\>573, 577 |
+| apps/equipment/api\_v2.py                                       |      194 |        5 |       66 |        6 |     96% |203, 209-\>215, 260, 316, 318, 321 |
 | apps/equipment/device\_api.py                                   |       40 |        2 |       16 |        2 |     93% |    41, 48 |
 | apps/equipment/lifetime.py                                      |       46 |        1 |        4 |        2 |     94% |46, 57-\>72 |
 | apps/equipment/management/commands/tidy\_equipment\_sessions.py |        7 |        7 |        0 |        0 |      0% |      7-17 |
-| apps/equipment/models.py                                        |      233 |        6 |       12 |        0 |     98% |243, 331, 349, 369, 385, 407 |
+| apps/equipment/models.py                                        |      254 |        7 |       12 |        0 |     97% |260, 348, 366, 386, 415, 431, 453 |
 | apps/equipment/pages.py                                         |      152 |        2 |       66 |        3 |     98% |145, 215-\>224, 271 |
 | apps/equipment/photos.py                                        |       45 |        4 |        8 |        4 |     85% |38, 42, 44, 48, 64-\>67 |
 | apps/equipment/rules.py                                         |      193 |        6 |       72 |        6 |     95% |159, 208, 210, 218, 223, 266 |
@@ -132,9 +132,9 @@
 | bbms/asgi.py                                                    |        4 |        4 |        0 |        0 |      0% |     10-16 |
 | bbms/settings.py                                                |      125 |       19 |       10 |        4 |     81% |46, 161, 227, 347-364 |
 | bbms/wsgi.py                                                    |        4 |        4 |        0 |        0 |      0% |     10-16 |
-| **TOTAL**                                                       | **17883** |  **882** | **4028** |  **445** | **93%** |           |
+| **TOTAL**                                                       | **18030** |  **884** | **4066** |  **448** | **94%** |           |
 
-163 files skipped due to complete coverage.
+164 files skipped due to complete coverage.
 
 
 ## Setup coverage badge
